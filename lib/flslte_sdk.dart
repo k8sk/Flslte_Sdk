@@ -1,0 +1,67 @@
+/// Flutter SDK for XBoard and V2Board panels.
+///
+/// Start with `FlslteSDK.initialize`, then reach module APIs through its
+/// getters. Only the symbols exported here are public API.
+library;
+
+export 'src/contracts/app_config_api.dart';
+export 'src/contracts/auth_api.dart';
+export 'src/contracts/coupon_api.dart';
+export 'src/contracts/invite_api.dart';
+export 'src/contracts/knowledge_api.dart';
+export 'src/contracts/notice_api.dart';
+export 'src/contracts/order_api.dart';
+export 'src/contracts/plan_api.dart';
+export 'src/contracts/subscription_api.dart';
+export 'src/contracts/ticket_api.dart';
+export 'src/contracts/user_api.dart';
+export 'src/core/auth/auth_state.dart';
+export 'src/core/auth/token_manager.dart';
+export 'src/core/auth/token_security.dart';
+export 'src/core/auth/token_store.dart';
+export 'src/core/config/constants/app_constants.dart';
+export 'src/core/config/constants/business_constants.dart';
+export 'src/core/config/constants/http_constants.dart';
+export 'src/core/config/constants/money_unit.dart';
+export 'src/core/config/constants/price_format.dart';
+export 'src/core/config/constants/storage_keys.dart';
+export 'src/core/config/constants/traffic_unit.dart';
+export 'src/core/config/error_messages.dart';
+export 'src/core/config/http_config.dart';
+export 'src/core/config/log_config.dart';
+export 'src/core/config/sdk_config.dart';
+export 'src/core/error/flslte_exception.dart';
+export 'src/core/http/proxy_adapter.dart';
+export 'src/core/logging/sdk_logger.dart';
+export 'src/core/utils/json_read.dart';
+export 'src/core/utils/price_codec.dart';
+export 'src/core/utils/proxy_endpoint.dart';
+export 'src/core/utils/traffic_formatter.dart';
+export 'src/models/app_config.dart';
+export 'src/models/auth_result.dart';
+export 'src/models/captcha_answer.dart';
+export 'src/models/checkout_result.dart';
+export 'src/models/coupon.dart';
+export 'src/models/invite.dart';
+export 'src/models/knowledge_article.dart';
+export 'src/models/notice.dart';
+export 'src/models/order.dart';
+export 'src/models/payment_method.dart';
+export 'src/models/payment_status.dart';
+export 'src/models/plan.dart';
+export 'src/models/subscription.dart';
+export 'src/models/ticket.dart';
+export 'src/models/traffic_record.dart';
+export 'src/models/user_info.dart';
+export 'src/models/user_preferences.dart';
+export 'src/models/user_stat.dart';
+export 'src/panels/api_paths.dart';
+export 'src/panels/panel_profile.dart';
+export 'src/panels/panel_type.dart';
+export 'src/panels/v2board/v2board_envelope_parser.dart';
+export 'src/panels/v2board/v2board_paths.dart';
+export 'src/panels/v2board/v2board_profile.dart';
+export 'src/panels/xboard/xboard_envelope_parser.dart';
+export 'src/panels/xboard/xboard_paths.dart';
+export 'src/panels/xboard/xboard_profile.dart';
+export 'src/sdk/flslte_sdk.dart';
