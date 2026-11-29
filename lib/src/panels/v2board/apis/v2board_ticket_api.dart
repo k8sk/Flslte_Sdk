@@ -24,7 +24,7 @@ class V2boardTicketApi implements TicketApi {
   Future<TicketDetail> getTicket(int id) async {
     final payload = await _context.getPayload(
       _context.paths.ticketFetch,
-      query: <String, dynamic>{'id': id},
+      query: <String, dynamic>{RequestKey.resourceId: id},
     );
     return TicketDetail.fromJson(_context.asMap(payload));
   }
@@ -41,9 +41,9 @@ class V2boardTicketApi implements TicketApi {
     await _context.postVoid(
       _context.paths.ticketSave,
       body: <String, dynamic>{
-        'subject': subject,
-        'message': message,
-        'level': level,
+        RequestKey.subject: subject,
+        RequestKey.message: message,
+        RequestKey.level: level,
       },
     );
   }
@@ -52,7 +52,10 @@ class V2boardTicketApi implements TicketApi {
   Future<void> replyTicket({required int id, required String message}) async {
     await _context.postVoid(
       _context.paths.ticketReply,
-      body: <String, dynamic>{'id': id, 'message': message},
+      body: <String, dynamic>{
+        RequestKey.resourceId: id,
+        RequestKey.message: message,
+      },
     );
   }
 
@@ -60,7 +63,7 @@ class V2boardTicketApi implements TicketApi {
   Future<void> closeTicket(int id) async {
     await _context.postVoid(
       _context.paths.ticketClose,
-      body: <String, dynamic>{'id': id},
+      body: <String, dynamic>{RequestKey.resourceId: id},
     );
   }
 

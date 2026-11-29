@@ -1,5 +1,6 @@
 import '../core/config/constants/business_constants.dart';
 import '../core/config/constants/price_format.dart';
+import '../core/config/constants/response_keys.dart';
 import '../core/utils/json_read.dart';
 import '../core/utils/price_codec.dart';
 import 'plan.dart';
@@ -72,7 +73,7 @@ abstract final class PlanDecoder {
     required int? onetime,
     required int? resetTraffic,
   }) => Plan(
-    id: JsonRead.integer(json['id']),
+    id: JsonRead.integer(json[ResponseKey.resourceId]),
     name: JsonRead.text(json['name']),
     transferEnableGb: JsonRead.integer(json['transfer_enable']),
     show: JsonRead.boolean(json['show']),

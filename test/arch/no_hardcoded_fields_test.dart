@@ -104,4 +104,60 @@ void main() {
     }
     expect(offenders, isEmpty, reason: offenders.join('\n'));
   });
+
+  test(
+    'panel api files spell wire fields only through the constant classes',
+    () {
+      final allowed = _wireFieldValues();
+      expect(
+        allowed,
+        isNotEmpty,
+        reason: 'response_keys.dart must declare names',
+      );
+
+      final literal = RegExp(r"""'([a-zA-Z][a-zA-Z0-9_]*)'""");
+      final offenders = <String>[];
+      for (final file in _panelApiFiles()) {
+        final path = _normalise(file.path);
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final line = lines[i];
+          if (line.trimLeft().startsWith('//')) {
+            continue;
+          }
+          for (final match in literal.allMatches(line)) {
+            final value = match.group(1)!;
+            if (!allowed.contains(value)) {
+              offenders.add('$path:${i + 1} — field literal "$value"');
+            }
+          }
+        }
+      }
+      expect(offenders, isEmpty, reason: offenders.join('\n'));
+    },
+  );
 }
+
+/// Directory holding the API implementations of both panels, relative to the
+/// package root.
+const _panelApis = 'lib/src/panels';
+
+/// Every wire field value the constant classes declare.
+///
+/// Parsed from `response_keys.dart` instead of copied, so a new constant is
+/// accepted automatically and a drift between the classes and this test is
+/// impossible.
+Set<String> _wireFieldValues() {
+  final source = File(
+    'lib/src/core/config/constants/response_keys.dart',
+  ).readAsStringSync();
+  return RegExp(
+    r"""=\s*'([^']+)'""",
+  ).allMatches(source).map((match) => match.group(1)!).toSet();
+}
+
+Iterable<File> _panelApiFiles() => Directory(_panelApis)
+    .listSync(recursive: true)
+    .whereType<File>()
+    .where((file) => file.path.endsWith('.dart'))
+    .where((file) => _normalise(file.path).split('/').contains('apis'));

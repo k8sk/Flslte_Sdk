@@ -34,7 +34,9 @@ class UserStat {
 /// One session entry returned by `/user/getActiveSession`.
 class UserSession {
   factory UserSession.fromJson(Map<String, dynamic> json) => UserSession(
-    id: JsonRead.text(json['id'] ?? json[ResponseKey.sessionId]),
+    id: JsonRead.text(
+      json[ResponseKey.resourceId] ?? json[ResponseKey.sessionId],
+    ),
     name: JsonRead.text(json['name']),
     lastUsedAt: JsonRead.timestamp(json['last_used_at']),
     expiresAt: JsonRead.timestamp(json['expires_at']),

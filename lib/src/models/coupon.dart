@@ -1,11 +1,12 @@
 import '../core/config/constants/business_constants.dart';
+import '../core/config/constants/response_keys.dart';
 import '../core/utils/json_read.dart';
 
 /// A discount code as validated by the panel.
 class Coupon {
   factory Coupon.fromJson(Map<String, dynamic> json) => Coupon(
-    id: JsonRead.integer(json['id']),
-    code: JsonRead.text(json['code']),
+    id: JsonRead.integer(json[ResponseKey.resourceId]),
+    code: JsonRead.text(json[ResponseKey.code]),
     name: JsonRead.text(json['name']),
     type: JsonRead.integer(json['type']),
     value: JsonRead.integer(json['value']),

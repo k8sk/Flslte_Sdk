@@ -1,4 +1,5 @@
 import '../../../contracts/knowledge_api.dart';
+import '../../../core/config/constants/response_keys.dart';
 import '../../../core/utils/json_read.dart';
 import '../../../models/knowledge_article.dart';
 import '../../panel_context.dart';
@@ -20,8 +21,8 @@ class XboardKnowledgeApi implements KnowledgeApi {
     final payload = await _context.getPayload(
       _context.paths.knowledgeFetch,
       query: <String, dynamic>{
-        'language': language,
-        if (keyword != null && keyword.isNotEmpty) 'keyword': keyword,
+        RequestKey.language: language,
+        if (keyword != null && keyword.isNotEmpty) RequestKey.keyword: keyword,
       },
     );
     final grouped = JsonRead.asMap(payload) ?? const <String, dynamic>{};
@@ -37,7 +38,7 @@ class XboardKnowledgeApi implements KnowledgeApi {
   Future<KnowledgeArticle> getArticle(int id) async {
     final payload = await _context.getPayload(
       _context.paths.knowledgeFetch,
-      query: <String, dynamic>{'id': id},
+      query: <String, dynamic>{RequestKey.resourceId: id},
     );
     return KnowledgeArticle.fromJson(_context.asMap(payload));
   }

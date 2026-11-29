@@ -1,4 +1,5 @@
 import '../../../contracts/notice_api.dart';
+import '../../../core/config/constants/response_keys.dart';
 import '../../../core/utils/json_read.dart';
 import '../../../models/notice.dart';
 import '../../panel_context.dart';
@@ -14,7 +15,10 @@ class V2boardNoticeApi implements NoticeApi {
   Future<List<Notice>> getNotices({int page = 1, int pageSize = 5}) async {
     final payload = await _context.getPayload(
       _context.paths.noticeFetch,
-      query: <String, dynamic>{'current': page, 'pageSize': pageSize},
+      query: <String, dynamic>{
+        RequestKey.current: page,
+        RequestKey.noticePageSize: pageSize,
+      },
     );
     return JsonRead.asMapList(
       payload,

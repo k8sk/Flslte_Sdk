@@ -4,9 +4,9 @@ import '../core/utils/json_read.dart';
 /// One invite code owned by the current user.
 class InviteCode {
   factory InviteCode.fromJson(Map<String, dynamic> json) => InviteCode(
-    code: JsonRead.text(json['code']),
+    code: JsonRead.text(json[ResponseKey.code]),
     pv: JsonRead.integer(json['pv']),
-    used: JsonRead.boolean(json['status']),
+    used: JsonRead.boolean(json[ResponseKey.status]),
     createdAt: JsonRead.timestamp(json['created_at']),
   );
 
@@ -74,7 +74,7 @@ class InviteSummary {
 class CommissionRecord {
   factory CommissionRecord.fromJson(Map<String, dynamic> json) =>
       CommissionRecord(
-        id: JsonRead.integer(json['id']),
+        id: JsonRead.integer(json[ResponseKey.resourceId]),
         tradeNo: JsonRead.text(json[ResponseKey.tradeNo]),
         orderAmountCents: JsonRead.integer(json['order_amount']),
         commissionCents: JsonRead.integer(json['get_amount']),

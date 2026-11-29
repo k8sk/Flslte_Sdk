@@ -23,7 +23,9 @@ class Subscription {
       subscribeUrl: JsonRead.text(json['subscribe_url']),
       planId: JsonRead.integerOrNull(json[ResponseKey.planId]),
       email: JsonRead.textOrNull(json['email']),
-      subscriptionToken: JsonRead.textOrNull(json['token']),
+      subscriptionToken: JsonRead.textOrNull(
+        json[ResponseKey.subscriptionToken],
+      ),
       expiredAt: JsonRead.timestamp(json['expired_at']),
       nextResetAt: JsonRead.timestamp(json['next_reset_at']),
       deviceLimit: JsonRead.integerOrNull(json['device_limit']),

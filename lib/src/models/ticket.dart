@@ -1,13 +1,14 @@
 import '../core/config/constants/business_constants.dart';
+import '../core/config/constants/response_keys.dart';
 import '../core/utils/json_read.dart';
 
 /// A support ticket without its conversation.
 class Ticket {
   factory Ticket.fromJson(Map<String, dynamic> json) => Ticket(
-    id: JsonRead.integer(json['id']),
-    subject: JsonRead.text(json['subject']),
-    level: JsonRead.integer(json['level']),
-    status: JsonRead.integer(json['status']),
+    id: JsonRead.integer(json[ResponseKey.resourceId]),
+    subject: JsonRead.text(json[ResponseKey.subject]),
+    level: JsonRead.integer(json[ResponseKey.level]),
+    status: JsonRead.integer(json[ResponseKey.status]),
     replyStatus: JsonRead.integer(json['reply_status']),
     createdAt: JsonRead.timestamp(json['created_at']),
     updatedAt: JsonRead.timestamp(json['updated_at']),
@@ -46,8 +47,8 @@ class Ticket {
 /// One message inside a ticket thread.
 class TicketMessage {
   factory TicketMessage.fromJson(Map<String, dynamic> json) => TicketMessage(
-    id: JsonRead.integer(json['id']),
-    body: JsonRead.text(json['message']),
+    id: JsonRead.integer(json[ResponseKey.resourceId]),
+    body: JsonRead.text(json[ResponseKey.message]),
     isMine: JsonRead.boolean(json['is_me']),
     createdAt: JsonRead.timestamp(json['created_at']),
   );

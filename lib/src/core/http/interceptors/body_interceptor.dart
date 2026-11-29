@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../../config/http_config.dart';
 import '../../logging/sdk_logger.dart';
+import 'sdk_interceptor.dart';
 
 /// Removes a deployment-specific marker from response bodies and decodes JSON.
 ///
@@ -13,7 +14,7 @@ import '../../logging/sdk_logger.dart';
 /// With [origin] set the interceptor ignores responses outside the panel origin:
 /// a host-owned Dio also carries the host's own traffic, whose bodies must not
 /// be rewritten by the SDK.
-class BodyInterceptor extends Interceptor {
+class BodyInterceptor extends Interceptor with SdkInterceptor {
   const BodyInterceptor({
     required this.httpConfig,
     required this.logger,
@@ -22,6 +23,8 @@ class BodyInterceptor extends Interceptor {
 
   final HttpConfig httpConfig;
   final SdkLogger logger;
+
+  @override
   final String? origin;
 
   @override

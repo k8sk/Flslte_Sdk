@@ -5,6 +5,7 @@ import '../core/auth/token_store.dart';
 import '../core/config/sdk_config.dart';
 import '../core/http/dio_factory.dart';
 import '../core/http/http_client.dart';
+import '../core/http/interceptor_installer.dart';
 import '../core/http/interceptors/auth_interceptor.dart';
 import '../core/http/interceptors/body_interceptor.dart';
 import '../core/http/interceptors/request_log_interceptor.dart';
@@ -28,7 +29,8 @@ class SdkModules {
     required this.apis,
     required this.logger,
     required this.client,
-  });
+    required InterceptorInstaller interceptors,
+  }) : _interceptors = interceptors;
 
   final SdkConfig config;
   final PanelProfile profile;
@@ -37,6 +39,7 @@ class SdkModules {
   final PanelApis apis;
   final SdkLogger logger;
   final HttpClient client;
+  final InterceptorInstaller _interceptors;
 
   /// Wires the HTTP stack, the token manager and the panel APIs.
   static Future<SdkModules> create(
@@ -63,13 +66,12 @@ class SdkModules {
       logger: logger,
       proxyAdapter: proxyAdapter,
     ).create();
-    _installInterceptors(
+
+    final interceptors = InterceptorInstaller.attach(
       transport.dio,
-      config,
-      profile,
-      tokenManager,
-      logger,
+      _buildInterceptors(config, profile, tokenManager, logger, baseUrl),
       origin: _originOf(baseUrl),
+      logger: logger,
     );
 
     final client = HttpClient(
@@ -79,6 +81,8 @@ class SdkModules {
       messages: config.messages,
       logger: logger,
       language: config.language,
+      tokenManager: tokenManager,
+      authFailurePolicy: config.authFailurePolicy,
     );
     final context = PanelContext(
       client: client,
@@ -100,40 +104,43 @@ class SdkModules {
       ),
       logger: logger,
       client: client,
+      interceptors: interceptors,
     );
   }
 
+  /// Takes the SDK interceptors off the Dio before everything else shuts down,
+  /// so a host-owned instance is returned exactly as it was handed over.
   Future<void> dispose() async {
+    _interceptors.detach();
     client.close();
     await tokenManager.dispose();
   }
 
-  static void _installInterceptors(
-    Dio dio,
+  static List<Interceptor> _buildInterceptors(
     SdkConfig config,
     PanelProfile profile,
     TokenManager tokenManager,
-    SdkLogger logger, {
-    required String origin,
-  }) {
-    dio.interceptors.add(
+    SdkLogger logger,
+    String baseUrl,
+  ) {
+    final origin = _originOf(baseUrl);
+    final interceptors = <Interceptor>[
       AuthInterceptor(
         tokenManager: tokenManager,
         headerStyle: profile.headerStyle,
         publicPaths: profile.paths.publicPaths,
         origin: origin,
       ),
-    );
-    dio.interceptors.add(
       BodyInterceptor(
         httpConfig: config.httpConfig,
         logger: logger,
         origin: origin,
       ),
-    );
+    ];
     if (config.logConfig.isEnabled) {
-      dio.interceptors.add(RequestLogInterceptor(logger, origin: origin));
+      interceptors.add(RequestLogInterceptor(logger, origin: origin));
     }
+    return interceptors;
   }
 
   /// Scheme and authority of [baseUrl], the boundary every SDK interceptor
@@ -157,11 +164,12 @@ class SdkModules {
         logger.info('token store: memoryOnly (default)');
         return MemoryTokenStore();
       case TokenStorageMode.persistent:
-        logger.info(
-          'token store: plaintext (default, inject a keystore store '
-          'for production)',
+        logger.warning(
+          'token store: plaintext (default). The access token is a long-lived '
+          'bearer credential; inject a keystore-backed TokenStore for '
+          'production.',
         );
-        return PrefsTokenStore(logger);
+        return PrefsTokenStore(logger, messages: config.messages);
     }
   }
 }

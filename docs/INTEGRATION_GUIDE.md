@@ -125,6 +125,10 @@ Future<void> demo() async {
 }
 ```
 
+> ⚠️ **生产环境必须传入 `tokenStore`（平台密钥库实现）**。上面的示例没传，
+> 令牌会以明文写入 `shared_preferences`，SDK 也会为此记录 warning 日志。
+> 见第 6 节。
+
 ---
 
 ## 4. 初始化参数
@@ -139,6 +143,7 @@ final sdk = await FlslteSDK.initialize(
   storageMode: TokenStorageMode.persistent, // 可选，见第 6 节
   language: 'zh-CN',                      // 可选，Content-Language
   tokenStore: null,                       // 可选，自定义令牌存储
+  authFailurePolicy: AuthFailurePolicy.keepToken, // 可选，401/403 策略
 );
 ```
 
@@ -149,6 +154,7 @@ final sdk = await FlslteSDK.initialize(
 | `baseUrl` | `String` | 必填 | 面板根地址。**不要**带 `/api`，SDK 自己拼 |
 | `panelType` | `String` | 必填 | 仅接受 `xboard` / `v2board`，大小写不敏感 |
 | `language` | `String?` | `zh-CN` | 支持 zh-CN / zh-TW / en-US / ja-JP / vi-VN / ko-KR / fa-IR |
+| `authFailurePolicy` | `AuthFailurePolicy` | `keepToken` | `clearToken` 时，`401`/`403` 会先清除令牌并广播未登录，再抛 `AuthException` |
 
 ### HttpConfig
 
@@ -320,6 +326,9 @@ enum TokenSecurity {
 |---|---|---|
 | `TokenStorageMode.persistent`（默认） | `plaintext` | ⚠️ 明文，仅适合测试 |
 | `TokenStorageMode.memory` | `memoryOnly` | 安全但重启需重新登录 |
+
+明文默认值生效时 SDK 会输出 warning 日志（需把 `logConfig.level` 调到
+`warning` 及以上才可见）。**商业客户端不要依赖这个默认值。**
 
 ### 6.3 生产环境必须注入自定义存储
 
@@ -542,6 +551,7 @@ const UserPreferences(
 | `checkout({tradeNo, paymentMethodId?, stripeToken?})` | `CheckoutResult` | 发起支付 |
 | `checkStatus(String tradeNo)` | `int` | 原始状态码 |
 | `checkPaymentStatus(String tradeNo)` | `PaymentStatusResult` | 带语义的状态 |
+| `watchPaymentStatus(tradeNo, {interval?, maxAttempts?, cancelToken?})` | `Stream<PaymentStatusResult>` | 轮询到终态自动关闭的流 |
 | `cancelOrder(String tradeNo)` | `void` | 仅待支付可取消 |
 | `getPaymentMethods()` | `List<PaymentMethod>` | 可用支付方式 |
 | `checkCoupon({code, planId?, period?})` | `Coupon` | 校验优惠券 |
@@ -813,7 +823,7 @@ try {
 |---|---|
 | **不要用 HTTP 状态码分类** | V2Board 把所有业务错误返回 HTTP 500 |
 | `e.message` 可直接展示 | 已是服务端本地化文案（受 `Content-Language` 影响） |
-| 401/403 不自动登出 | SDK 只抛异常，登出策略由你决定 |
+| 401/403 默认不自动登出 | 默认只抛异常，令牌保留；传 `authFailurePolicy: AuthFailurePolicy.clearToken` 让 SDK 清令牌并广播未登录，或自行捕获 `AuthException` 后调用 `sdk.logout()` 并跳转登录页 |
 
 ### 10.4 文案覆盖
 
@@ -846,6 +856,7 @@ final caps = sdk.capabilities;
 | `supportsNewPeriod` | ✗ | ✓ | 流量用尽后续期 |
 | `exposesOnlineDevices` | ✗ | ✓ | 是否显示在线设备数 |
 | `exposesSessionList` | ✓ | ✓ | 会话管理 |
+| `supportsGiftCard` | ✗ | ✗ | 礼品卡端点未封装，恒为 false |
 | `noticePageSize` | `5`（固定） | `null`（可指定） | 公告分页 |
 
 调用不支持的方法会抛 `UnsupportedOperationException`。
@@ -869,12 +880,15 @@ final sdk = await FlslteSDK.initialize(
 ```
 
 SDK 会：
-- 覆盖 `baseUrl`、3 个超时、`responseType`、`contentType`
-- **移除**宿主 Dio 上的 `Authorization` 头（SDK 自己管理认证）
-- 追加自己的拦截器
+- **不修改**宿主 Dio 的 `BaseOptions`（宿主 `baseUrl` 原样保留；SDK 用自己的地址拼
+  绝对 URL 发送）
+- 按请求覆盖超时、`responseType: ResponseType.plain`、`contentType`/`Accept`
+- 只对**面板域名下**的请求注入令牌；面板请求上残留的宿主 `Authorization` 会被替换，
+  宿主发往其他域名的请求**原样通过**（包括其 `Authorization` 头与响应体）
+- 追加自己的拦截器，`dispose()` 时**精确移除**，同一 Dio 上重复 `initialize` 不叠加
 - `dispose()` 时**不关闭**宿主 Dio
 
-忽略 `proxyUrl`（宿主自己管）。
+忽略 `proxyUrl`（宿主自己管）；`obfuscationPrefix` 仍对面板响应生效。
 
 ### 12.2 方案二：实现 ProxyAdapter（当前未开放到 `initialize`）
 
@@ -972,12 +986,16 @@ switch (checkout) {
     await refreshSubscription();
 }
 
-// 6. 轮询状态
-while (true) {
-  final status = await sdk.order.checkPaymentStatus(tradeNo);
-  if (status.isSettled) break;
-  await Future.delayed(const Duration(seconds: 3));
-}
+// 6. 轮询状态：终态自动结束；也可用 checkPaymentStatus 自己写循环
+final settled = await sdk.order
+    .watchPaymentStatus(
+      tradeNo,
+      interval: const Duration(seconds: 3),
+      maxAttempts: 60,
+    )
+    .where((status) => status.isSettled)
+    .first;
+print('支付完成: ${settled.isPaid}');
 ```
 
 ### 13.3 充值（仅 V2Board）
@@ -1127,13 +1145,13 @@ ResetTrafficMethod.yearly            //  4 按年
 | `sdk.user` | 10 | 账户与会话 |
 | `sdk.subscription` | 3 | 订阅状态 |
 | `sdk.plan` | 2 | 套餐目录 |
-| `sdk.order` | 10 | 订单支付 |
+| `sdk.order` | 10 + `watchPaymentStatus` 扩展 | 订单支付 |
 | `sdk.coupon` | 1 | 优惠券 |
 | `sdk.ticket` | 6 | 工单 |
 | `sdk.invite` | 6 | 邀请佣金 |
 | `sdk.notice` | 1 | 公告 |
 | `sdk.knowledge` | 2 | 知识库 |
 | `sdk.appConfig` | 2 | 站点配置 |
-| **合计** | **48** | |
+| **合计** | **48 + 1 扩展** | |
 
 门面方法：`initialize` / `login` / `register` / `adoptAccessToken` / `logout` / `dispose`，加 7 个状态 getter。

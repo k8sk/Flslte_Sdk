@@ -25,7 +25,7 @@ class AuthResult {
     }
     return AuthResult(
       accessToken: accessToken,
-      subscriptionToken: JsonRead.text(json['token']),
+      subscriptionToken: JsonRead.text(json[ResponseKey.subscriptionToken]),
       isAdmin: JsonRead.boolean(json[ResponseKey.isAdmin]),
     );
   }

@@ -1,9 +1,10 @@
+import '../core/config/constants/response_keys.dart';
 import '../core/utils/json_read.dart';
 
 /// A payment gateway offered by the panel.
 class PaymentMethod {
   factory PaymentMethod.fromJson(Map<String, dynamic> json) => PaymentMethod(
-    id: JsonRead.integer(json['id']),
+    id: JsonRead.integer(json[ResponseKey.resourceId]),
     name: JsonRead.text(json['name']),
     driver: JsonRead.text(json['payment']),
     icon: JsonRead.textOrNull(json['icon']),

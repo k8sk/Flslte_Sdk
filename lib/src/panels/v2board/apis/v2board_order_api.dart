@@ -25,7 +25,9 @@ class V2boardOrderApi implements OrderApi {
   Future<List<Order>> getOrders({int? status}) async {
     final payload = await _context.getPayload(
       _context.paths.orderFetch,
-      query: status == null ? null : <String, dynamic>{'status': status},
+      query: status == null
+          ? null
+          : <String, dynamic>{RequestKey.status: status},
     );
     return JsonRead.asMapList(
       payload,
@@ -91,9 +93,9 @@ class V2boardOrderApi implements OrderApi {
         _context.paths.orderCheckout,
         body: <String, dynamic>{
           RequestKey.tradeNo: tradeNo,
-          'method': ?paymentMethodId,
+          RequestKey.paymentMethod: ?paymentMethodId,
           if (stripeToken != null && stripeToken.isNotEmpty)
-            'token': stripeToken,
+            RequestKey.stripeToken: stripeToken,
         },
       ),
     );
@@ -144,7 +146,7 @@ class V2boardOrderApi implements OrderApi {
     final payload = await _context.postPayload(
       _context.paths.couponCheck,
       body: <String, dynamic>{
-        'code': code,
+        RequestKey.code: code,
         RequestKey.planId: ?planId,
         if (period != null && period.isNotEmpty) RequestKey.period: period,
       },
@@ -164,8 +166,8 @@ class V2boardOrderApi implements OrderApi {
       throw EnvelopeException(_context.messages.malformedResponse);
     }
     return CheckoutResult(
-      type: JsonRead.integer(map['type']),
-      payload: map['data'],
+      type: JsonRead.integer(map[ResponseKey.type]),
+      payload: map[ResponseKey.data],
     );
   }
 

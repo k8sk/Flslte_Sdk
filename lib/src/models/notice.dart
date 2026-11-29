@@ -1,9 +1,10 @@
+import '../core/config/constants/response_keys.dart';
 import '../core/utils/json_read.dart';
 
 /// An announcement published by the panel.
 class Notice {
   factory Notice.fromJson(Map<String, dynamic> json) => Notice(
-    id: JsonRead.integer(json['id']),
+    id: JsonRead.integer(json[ResponseKey.resourceId]),
     title: JsonRead.text(json['title']),
     content: JsonRead.text(json['content']),
     imageUrl: JsonRead.textOrNull(json['img_url']),

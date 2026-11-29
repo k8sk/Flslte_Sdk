@@ -18,7 +18,7 @@ class V2boardCouponApi implements CouponApi {
     final payload = await _context.postPayload(
       _context.paths.couponCheck,
       body: <String, dynamic>{
-        'code': code,
+        RequestKey.code: code,
         RequestKey.planId: ?planId,
         if (period != null && period.isNotEmpty) RequestKey.period: period,
       },

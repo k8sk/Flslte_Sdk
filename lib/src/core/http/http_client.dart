@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import '../auth/auth_failure_policy.dart';
+import '../auth/token_manager.dart';
 import '../config/constants/http_constants.dart';
 import '../config/error_messages.dart';
 import '../error/error_message_reader.dart';
@@ -14,8 +16,10 @@ import 'http_request.dart';
 /// Single exit point for every network call.
 ///
 /// Responsibilities are limited to: issue the request, decode the body through
-/// the panel [EnvelopeParser], and convert failures into [FlslteException].
-/// Business rules stay in the panel API implementations.
+/// the panel [EnvelopeParser], convert failures into [FlslteException], and —
+/// when the host opted into [AuthFailurePolicy.clearToken] — revoke the stored
+/// token after a `401`/`403`. Business rules stay in the panel API
+/// implementations.
 class HttpClient {
   HttpClient({
     required DioTransport transport,
@@ -23,6 +27,8 @@ class HttpClient {
     required EnvelopeParser parser,
     required SdkErrorMessages messages,
     required SdkLogger logger,
+    required TokenManager tokenManager,
+    this.authFailurePolicy = AuthFailurePolicy.keepToken,
     this.language,
   }) : _dio = transport.dio,
        _options = transport.requestOptions,
@@ -31,6 +37,7 @@ class HttpClient {
        _parser = parser,
        _messages = messages,
        _logger = logger,
+       _tokenManager = tokenManager,
        _mapper = ExceptionMapper(messages);
 
   final Dio _dio;
@@ -40,7 +47,11 @@ class HttpClient {
   final EnvelopeParser _parser;
   final SdkErrorMessages _messages;
   final SdkLogger _logger;
+  final TokenManager _tokenManager;
   final ExceptionMapper _mapper;
+
+  /// What happens to the stored token after an auth rejection.
+  final AuthFailurePolicy authFailurePolicy;
 
   /// Sent as `Content-Language` so panel messages match the host locale.
   final String? language;
@@ -77,7 +88,31 @@ class HttpClient {
       );
       return response.data;
     } on DioException catch (error) {
-      throw _translate(error);
+      final mapped = _translate(error);
+      await _enforceAuthPolicy(mapped);
+      throw mapped;
+    }
+  }
+
+  /// Applies [authFailurePolicy] on the unified error exit: a rejected token
+  /// clears the stored session before the exception reaches the caller, so
+  /// `authStateStream` already reports unauthenticated.
+  Future<void> _enforceAuthPolicy(FlslteException error) async {
+    if (error is! AuthException) {
+      return;
+    }
+    if (authFailurePolicy != AuthFailurePolicy.clearToken) {
+      return;
+    }
+    try {
+      await _tokenManager.clear();
+      _logger.info('auth failure policy cleared the stored token');
+    } catch (e, stackTrace) {
+      _logger.error(
+        'failed to clear the token after an auth failure',
+        e,
+        stackTrace,
+      );
     }
   }
 

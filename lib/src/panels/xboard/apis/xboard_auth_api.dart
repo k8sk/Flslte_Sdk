@@ -18,7 +18,10 @@ class XboardAuthApi implements AuthApi {
   }) async {
     final payload = await _context.postPayload(
       _context.paths.authLogin,
-      body: <String, dynamic>{'email': email.trim(), 'password': password},
+      body: <String, dynamic>{
+        RequestKey.email: email.trim(),
+        RequestKey.password: password,
+      },
     );
     return _context.requireAuthResult(_context.asMap(payload));
   }
@@ -32,8 +35,8 @@ class XboardAuthApi implements AuthApi {
     CaptchaAnswer? captcha,
   }) async {
     final body = <String, dynamic>{
-      'email': email.trim(),
-      'password': password,
+      RequestKey.email: email.trim(),
+      RequestKey.password: password,
       if (emailCode != null && emailCode.isNotEmpty)
         RequestKey.emailCode: emailCode,
       if (inviteCode != null && inviteCode.isNotEmpty)
@@ -52,7 +55,7 @@ class XboardAuthApi implements AuthApi {
     CaptchaAnswer? captcha,
     bool? isPasswordReset,
   }) async {
-    final body = <String, dynamic>{'email': email.trim()};
+    final body = <String, dynamic>{RequestKey.email: email.trim()};
     await _context.postVoid(
       _context.paths.authSendEmailCode,
       body: captcha?.applyTo(body) ?? body,
@@ -68,9 +71,9 @@ class XboardAuthApi implements AuthApi {
     await _context.postVoid(
       _context.paths.authForget,
       body: <String, dynamic>{
-        'email': email.trim(),
+        RequestKey.email: email.trim(),
         RequestKey.emailCode: emailCode,
-        'password': newPassword,
+        RequestKey.password: newPassword,
       },
     );
   }
@@ -81,7 +84,8 @@ class XboardAuthApi implements AuthApi {
       HttpRequest.post(
         _context.paths.authQuickLoginUrl,
         body: <String, dynamic>{
-          if (redirect != null && redirect.isNotEmpty) 'redirect': redirect,
+          if (redirect != null && redirect.isNotEmpty)
+            RequestKey.redirect: redirect,
         },
       ),
     );

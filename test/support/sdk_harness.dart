@@ -14,6 +14,7 @@ Future<FlslteSDK> createTestSdk({
   TokenStore? tokenStore,
   SdkErrorMessages messages = const SdkErrorMessages(),
   String? language,
+  AuthFailurePolicy authFailurePolicy = AuthFailurePolicy.keepToken,
 }) async {
   final dio = Dio()
     ..httpClientAdapter = adapter
@@ -26,6 +27,7 @@ Future<FlslteSDK> createTestSdk({
     language: language,
     tokenStore: tokenStore ?? MemoryTokenStore(),
     storageMode: TokenStorageMode.memory,
+    authFailurePolicy: authFailurePolicy,
   );
 }
 
@@ -34,8 +36,13 @@ Future<FlslteSDK> createAuthedTestSdk({
   required MockAdapter adapter,
   String panelType = 'xboard',
   String token = 'test-access-token',
+  AuthFailurePolicy authFailurePolicy = AuthFailurePolicy.keepToken,
 }) async {
-  final sdk = await createTestSdk(adapter: adapter, panelType: panelType);
+  final sdk = await createTestSdk(
+    adapter: adapter,
+    panelType: panelType,
+    authFailurePolicy: authFailurePolicy,
+  );
   await sdk.adoptAccessToken(token);
   return sdk;
 }

@@ -1,3 +1,4 @@
+import '../auth/auth_failure_policy.dart';
 import '../auth/token_security.dart';
 import '../auth/token_store.dart';
 import '../error/flslte_exception.dart';
@@ -20,6 +21,7 @@ class SdkConfig {
     this.storageMode = TokenStorageMode.persistent,
     this.language = AppConstants.defaultLanguage,
     this.tokenStore,
+    this.authFailurePolicy = AuthFailurePolicy.keepToken,
   });
 
   final String baseUrl;
@@ -44,6 +46,9 @@ class SdkConfig {
   /// token is encrypted at rest. When absent the SDK falls back to
   /// [PrefsTokenStore], which stores plaintext.
   final TokenStore? tokenStore;
+
+  /// Applied when the panel rejects the token with `401`/`403`.
+  final AuthFailurePolicy authFailurePolicy;
 
   /// `baseUrl` without a trailing slash.
   String get normalizedBaseUrl {
@@ -100,6 +105,7 @@ class SdkConfig {
     TokenStorageMode? storageMode,
     String? language,
     TokenStore? tokenStore,
+    AuthFailurePolicy? authFailurePolicy,
   }) => SdkConfig(
     baseUrl: baseUrl ?? this.baseUrl,
     panelType: panelType ?? this.panelType,
@@ -109,5 +115,6 @@ class SdkConfig {
     storageMode: storageMode ?? this.storageMode,
     language: language ?? this.language,
     tokenStore: tokenStore ?? this.tokenStore,
+    authFailurePolicy: authFailurePolicy ?? this.authFailurePolicy,
   );
 }

@@ -85,9 +85,11 @@ class V2boardUserApi implements UserApi {
         .map(
           (entry) => UserSession(
             id: entry.key,
-            name: JsonRead.text(JsonRead.asMap(entry.value)?['ua']),
+            name: JsonRead.text(
+              JsonRead.asMap(entry.value)?[ResponseKey.sessionUserAgent],
+            ),
             lastUsedAt: JsonRead.timestamp(
-              JsonRead.asMap(entry.value)?['login_at'],
+              JsonRead.asMap(entry.value)?[ResponseKey.sessionLoginAt],
             ),
           ),
         )

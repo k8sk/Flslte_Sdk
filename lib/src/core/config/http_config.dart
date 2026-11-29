@@ -56,9 +56,14 @@ class HttpConfig {
   ///
   /// When provided the SDK reuses this instance instead of building its own,
   /// which is how a host routes SDK traffic through the proxy stack it already
-  /// owns. The SDK still overrides `baseUrl`, timeouts and the JSON content
-  /// type, and still installs its own interceptors; `proxyUrl` and
-  /// `obfuscationPrefix` are then ignored because the host owns the adapter.
+  /// owns. The SDK never modifies the instance's `BaseOptions`: the host's
+  /// `baseUrl` and response type stay as configured, because the SDK addresses
+  /// the panel through absolute URLs built from its own base URL. Timeouts,
+  /// `ResponseType.plain` and the JSON content type travel on each request
+  /// instead. The SDK's interceptors are installed on the instance but only act
+  /// on requests addressed to the panel origin, and are removed again on
+  /// `dispose`. `proxyUrl` is ignored in this mode because the host owns the
+  /// adapter; `obfuscationPrefix` still applies to panel responses.
   final Dio? dio;
 
   String get effectiveUserAgent => userAgent ?? AppConstants.userAgent;

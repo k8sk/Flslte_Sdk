@@ -1,4 +1,5 @@
 import '../../../contracts/notice_api.dart';
+import '../../../core/config/constants/response_keys.dart';
 import '../../../core/utils/json_read.dart';
 import '../../../models/notice.dart';
 import '../../panel_context.dart';
@@ -19,7 +20,7 @@ class XboardNoticeApi implements NoticeApi {
     }
     final payload = await _context.getPayload(
       _context.paths.noticeFetch,
-      query: <String, dynamic>{'current': page},
+      query: <String, dynamic>{RequestKey.current: page},
     );
     return JsonRead.asMapList(
       payload,

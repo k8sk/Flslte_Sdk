@@ -41,6 +41,7 @@ abstract final class V2boardProfile {
     supportsNewPeriod: true,
     exposesOnlineDevices: true,
     exposesSessionList: true,
+    supportsGiftCard: false,
     noticePageSize: null,
   );
 

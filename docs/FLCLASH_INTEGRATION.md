@@ -48,14 +48,20 @@ final sdk = await FlslteSDK.initialize(
 );
 ```
 
-SDK 会覆盖这几个字段，其余保持宿主设置：
+SDK 不修改宿主 Dio 的 `BaseOptions`（宿主 `baseUrl` 原样保留，SDK 用自己的地址拼
+绝对 URL），按请求覆盖这几项，其余保持宿主设置：
 
-- `baseUrl`
 - `connectTimeout` / `receiveTimeout` / `sendTimeout`
 - `responseType: ResponseType.plain`（SDK 自己解析信封）
 - `contentType: application/json`、`Accept: application/json`
 
-宿主 Dio 在 `sdk.dispose()` 时**不会被关闭**（`HttpClient.ownsDio == false`）。
+拦截器行为：
+
+- 只对**面板域名下**的请求注入令牌；面板请求上残留的宿主 `Authorization` 会被替换
+- 宿主发往其他域名的请求**原样通过**（含 `Authorization` 头），不会被 SDK 改写
+- SDK 安装的拦截器在 `sdk.dispose()` 时**精确移除**；同一 Dio 上重复 `initialize`
+  也不会叠加
+- 宿主 Dio 在 `sdk.dispose()` 时**不会被关闭**（`HttpClient.ownsDio == false`）
 
 ### 方案 B：实现 ProxyAdapter
 
@@ -294,24 +300,99 @@ try {
 
 **注意**：V2Board 把业务错误一律返回 HTTP 500，所以**不要按状态码分类**，只按异常类型。
 
+### AuthException 的推荐处理（FlClash）
+
+默认策略下 `401`/`403` 只抛 `AuthException`、不清令牌。对 FlClash 二开推荐二选一：
+
+```dart
+// 方案一：捕获后登出并跳登录页（宿主掌控时机）
+on AuthException catch (e) {
+  showToast(e.message);
+  await sdk.logout();
+  ref.read(panelTargetNotifierProvider.notifier).set(null); // 触发回登录页
+}
+
+// 方案二：初始化时声明拒绝即失效，SDK 负责清令牌并广播未登录
+final sdk = await FlslteSDK.initialize(
+  ...
+  authFailurePolicy: AuthFailurePolicy.clearToken,
+);
+sdk.authStateStream.listen((state) {
+  if (state == AuthState.unauthenticated) {
+    // 跳登录页
+  }
+});
+```
+
+只 toast 不登出会形成死循环：令牌已失效，每次请求都 401。
+
 ---
 
 ## 8. 存储
 
 | 数据 | 存储位置 | 键 |
 |---|---|---|
-| 访问令牌 | `shared_preferences` | `flslte.access_token` |
+| 访问令牌 | **生产必须注入 keystore 存储**（见下）；默认会明文写入 `shared_preferences` | `flslte.access_token` |
 | 面板地址 / 类型 | FlClash 自己的 preferences | 自行定义 |
 
 登出或清理数据时，除了 `sdk.logout()`，还需清掉面板地址，否则下次启动仍会尝试用旧地址初始化。
 
 FlClash 有 `CommonAction.clearAppData` 之类的清理入口，记得把上述键一并加入。
 
+### 推荐 TokenStore 示例
+
+访问令牌是长期有效的 bearer 凭据，明文落盘在 root 设备和备份提取下可读。
+**商业客户端必须注入平台密钥库实现**。若 FlClash 已携带
+`flutter_secure_storage`，直接用它实现 `TokenStore`；未携带则**不要**为 SDK 单独引入，
+沿用宿主已有的安全存储设施：
+
+```dart
+// 伪代码骨架：以 flutter_secure_storage 为例，依赖是否引入由宿主决定
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flslte_sdk/flslte_sdk.dart';
+
+class SecureTokenStore implements TokenStore {
+  SecureTokenStore(this._storage);
+
+  final FlutterSecureStorage _storage;
+  static const _key = 'flslte.access_token';
+
+  @override
+  TokenSecurity get security => TokenSecurity.platformKeystore;
+
+  @override
+  Future<String?> read() => _storage.read(key: _key);
+
+  @override
+  Future<void> write(String token) async {
+    await _storage.write(key: _key, value: token);
+    // 契约：写失败必须抛异常，调用方不能误以为会话可恢复
+  }
+
+  @override
+  Future<void> clear() => _storage.delete(key: _key);
+}
+
+// 注入
+final sdk = await FlslteSDK.initialize(
+  baseUrl: baseUrl,
+  panelType: panelType,
+  httpConfig: HttpConfig(dio: request.panelDio),
+  tokenStore: SecureTokenStore(const FlutterSecureStorage()),
+);
+```
+
+契约要求（`INTEGRATION_GUIDE.md` 6.4）：`write` 失败必须抛 `FlslteException`
+子类；`security` 如实报告；令牌永不进日志。可用 `sdk.tokenSecurity` 在 UI 上
+向用户展示当前保护等级。
+
 ---
 
 ## 9. 检查清单
 
 - [ ] `HttpConfig(dio: ...)` 传入走代理的 Dio，**不是** SDK 自建
+- [ ] **生产环境注入 keystore `TokenStore`**，`sdk.tokenSecurity != TokenSecurity.plaintext`
+- [ ] `AuthException` 处理：捕获后登出跳登录页，或用 `AuthFailurePolicy.clearToken`
 - [ ] 登录成功后调用 `subscription.getSubscribeUrl()`，把 URL 交给 FlClash 的 profile 动作
 - [ ] 不重复实现订阅下载与 `subscription-userinfo` 解析
 - [ ] UI 分支用 `capabilities`，不用 `panelType`

@@ -353,6 +353,68 @@ void main() {
       expect(free.isSettled, isTrue);
     });
 
+    test('checkout sends the wire fields both panels expect', () async {
+      // XBoard reads `$request->input('method')` and `$request->input('token')`
+      // in its checkout controller; the V2Board branch is pinned by this mock
+      // contract so a constant rename cannot silently change the body.
+      for (final panel in <String>['xboard', 'v2board']) {
+        final adapter = MockAdapter(<MockReply>[
+          MockReply.json(<String, dynamic>{'type': 0, 'data': 'qr'}),
+        ]);
+        final sdk = await createAuthedTestSdk(
+          adapter: adapter,
+          panelType: panel,
+        );
+
+        await sdk.order.checkout(
+          tradeNo: 'T-1',
+          paymentMethodId: 7,
+          stripeToken: 'stripe-tok',
+        );
+
+        expect(adapter.requests.single.jsonBody, <String, dynamic>{
+          'trade_no': 'T-1',
+          'method': 7,
+          'token': 'stripe-tok',
+        }, reason: '$panel checkout body drifted from the wire contract');
+        await sdk.dispose();
+      }
+    });
+
+    test('coupon check posts code, plan and period on both panels', () async {
+      final payload = <String, dynamic>{
+        'id': 1,
+        'code': 'SAVE',
+        'name': 'Save',
+        'type': 2,
+        'value': 20,
+      };
+      for (final panel in <String>['xboard', 'v2board']) {
+        final envelope = panel == 'xboard'
+            ? <String, dynamic>{'status': 'success', 'data': payload}
+            : <String, dynamic>{'data': payload};
+        final adapter = MockAdapter(<MockReply>[MockReply.json(envelope)]);
+        final sdk = await createAuthedTestSdk(
+          adapter: adapter,
+          panelType: panel,
+        );
+
+        final coupon = await sdk.coupon.check(
+          code: 'SAVE',
+          planId: 2,
+          period: OrderPeriod.monthly,
+        );
+
+        expect(adapter.requests.single.jsonBody, <String, dynamic>{
+          'code': 'SAVE',
+          'plan_id': 2,
+          'period': 'month_price',
+        }, reason: '$panel coupon body drifted from the wire contract');
+        expect(coupon.isPercentage, isTrue);
+        await sdk.dispose();
+      }
+    });
+
     test('payment status maps to a terminal verdict', () async {
       final adapter = MockAdapter(<MockReply>[
         MockReply.json(<String, dynamic>{'status': 'success', 'data': 3}),

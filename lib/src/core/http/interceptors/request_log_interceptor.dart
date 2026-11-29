@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../logging/sdk_logger.dart';
+import 'sdk_interceptor.dart';
 
 /// Emits one debug line per request/response pair.
 ///
@@ -10,12 +11,15 @@ import '../../logging/sdk_logger.dart';
 ///
 /// With [origin] set the interceptor ignores requests outside the panel origin,
 /// so a host-owned Dio does not log the host's own traffic through the SDK.
-class RequestLogInterceptor extends Interceptor {
+class RequestLogInterceptor extends Interceptor with SdkInterceptor {
   const RequestLogInterceptor(this._logger, {String? origin})
     : _origin = origin;
 
   final SdkLogger _logger;
   final String? _origin;
+
+  @override
+  String? get origin => _origin;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {

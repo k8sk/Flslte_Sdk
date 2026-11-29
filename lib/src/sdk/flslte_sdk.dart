@@ -9,6 +9,7 @@ import '../contracts/plan_api.dart';
 import '../contracts/subscription_api.dart';
 import '../contracts/ticket_api.dart';
 import '../contracts/user_api.dart';
+import '../core/auth/auth_failure_policy.dart';
 import '../core/auth/auth_state.dart';
 import '../core/auth/token_security.dart';
 import '../core/auth/token_store.dart';
@@ -42,6 +43,9 @@ class FlslteSDK {
   /// Supply [messages] to override the built-in texts. Without it the SDK picks
   /// a built-in set from [language]: English for any non-Chinese tag, Chinese
   /// otherwise, matching the default panel language.
+  /// [authFailurePolicy] decides what happens to the stored token when the
+  /// panel rejects it with `401`/`403`; the default keeps the token and leaves
+  /// the logout decision to the host.
   static Future<FlslteSDK> initialize({
     required String baseUrl,
     required String panelType,
@@ -51,6 +55,7 @@ class FlslteSDK {
     TokenStorageMode storageMode = TokenStorageMode.persistent,
     String? language,
     TokenStore? tokenStore,
+    AuthFailurePolicy authFailurePolicy = AuthFailurePolicy.keepToken,
   }) async {
     final config = SdkConfig(
       baseUrl: baseUrl,
@@ -61,6 +66,7 @@ class FlslteSDK {
       storageMode: storageMode,
       language: language,
       tokenStore: tokenStore,
+      authFailurePolicy: authFailurePolicy,
     ).validate();
     final modules = await SdkModules.create(config);
     return FlslteSDK._(modules);

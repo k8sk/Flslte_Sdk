@@ -64,10 +64,13 @@ class DioFactory {
 
   /// Reuses the host instance without touching its configuration.
   ///
-  /// Everything the SDK depends on travels on the request: the absolute URL, the
-  /// timeouts and `ResponseType.plain`. The host's `Authorization` header is
-  /// suppressed per request so a leftover host credential cannot leak to the
-  /// panel; the SDK's own interceptor supplies the panel token instead.
+  /// The SDK's `baseUrl` is never written into the host's `BaseOptions`; the
+  /// HTTP layer resolves the panel path against it and sends absolute URLs.
+  /// Everything else the SDK depends on travels on the request: the timeouts
+  /// and `ResponseType.plain`. The host's `Authorization` header is suppressed
+  /// per request on panel traffic only, so a leftover host credential cannot
+  /// leak to the panel; the SDK's own interceptor supplies the panel token
+  /// instead, and requests to other origins pass through untouched.
   DioTransport _adopt(Dio hostDio) {
     logger.info('reusing host Dio for $baseUrl');
     return DioTransport(

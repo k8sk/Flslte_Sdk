@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/constants/storage_keys.dart';
+import '../config/error_messages.dart';
 import '../error/flslte_exception.dart';
 import '../logging/sdk_logger.dart';
 import 'token_security.dart';
@@ -51,9 +52,11 @@ class MemoryTokenStore implements TokenStore {
 /// as a fallback so the SDK works without a platform plugin; production hosts
 /// should inject a keystore-backed [TokenStore].
 class PrefsTokenStore implements TokenStore {
-  PrefsTokenStore(this._logger);
+  PrefsTokenStore(this._logger, {SdkErrorMessages? messages})
+    : _messages = messages ?? const SdkErrorMessages();
 
   final SdkLogger _logger;
+  final SdkErrorMessages _messages;
 
   @override
   TokenSecurity get security => TokenSecurity.plaintext;
@@ -70,7 +73,7 @@ class PrefsTokenStore implements TokenStore {
     final prefs = await SharedPreferences.getInstance();
     final stored = await prefs.setString(StorageKeys.accessToken, token);
     if (!stored) {
-      throw const AuthException('access token could not be persisted');
+      throw AuthException(_messages.tokenWriteFailed);
     }
   }
 

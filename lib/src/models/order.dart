@@ -16,12 +16,12 @@ class Order {
     final planJson = JsonRead.asMap(json['plan']);
     return Order(
       tradeNo: JsonRead.text(json[ResponseKey.tradeNo]),
-      status: JsonRead.integer(json['status']),
+      status: JsonRead.integer(json[ResponseKey.status]),
       type: JsonRead.integer(json['type']),
       period: JsonRead.text(json[ResponseKey.period]),
       totalAmountCents: JsonRead.integer(json['total_amount']),
       createdAt: JsonRead.timestamp(json['created_at']),
-      id: JsonRead.integerOrNull(json['id']),
+      id: JsonRead.integerOrNull(json[ResponseKey.resourceId]),
       planId: JsonRead.integerOrNull(json[ResponseKey.planId]),
       paymentId: JsonRead.integerOrNull(json['payment_id']),
       couponId: JsonRead.integerOrNull(json['coupon_id']),

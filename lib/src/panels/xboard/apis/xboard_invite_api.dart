@@ -39,7 +39,10 @@ class XboardInviteApi implements InviteApi {
   }) async {
     final payload = await _context.getPayload(
       _context.paths.inviteDetails,
-      query: <String, dynamic>{'current': page, RequestKey.pageSize: pageSize},
+      query: <String, dynamic>{
+        RequestKey.current: page,
+        RequestKey.pageSize: pageSize,
+      },
     );
     return JsonRead.asMapList(
       payload,

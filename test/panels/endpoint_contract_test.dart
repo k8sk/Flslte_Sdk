@@ -157,6 +157,22 @@ void main() {
       expect(routes['v2board']!, contains('/api/v1/user/unbindTelegram'));
       expect(routes['xboard']!, isNot(contains('/api/v1/user/unbindTelegram')));
     });
+
+    test('gift card endpoints exist upstream but are never advertised', () {
+      // The SDK does not wrap gift-card/*, so no host should build UI for it.
+      expect(XboardProfile.capabilities.supportsGiftCard, isFalse);
+      expect(V2boardProfile.capabilities.supportsGiftCard, isFalse);
+      expect(
+        routes['xboard']!.any((path) => path.contains('gift-card')),
+        isTrue,
+        reason: 'the manifest should still record the upstream xboard routes',
+      );
+      expect(
+        routes['v2board']!.any((path) => path.contains('redeemgiftcard')),
+        isTrue,
+        reason: 'the manifest should still record the upstream v2board route',
+      );
+    });
   });
 
   group('manifest sanity', () {

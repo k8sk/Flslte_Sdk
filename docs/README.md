@@ -80,7 +80,7 @@ lib/
 ```bash
 flutter pub get
 flutter analyze          # 应为 No issues found
-flutter test             # 187 条，全部离线
+flutter test             # 208 条，全部离线
 ```
 
 `test/arch/` 下的两组用例强制架构约束：

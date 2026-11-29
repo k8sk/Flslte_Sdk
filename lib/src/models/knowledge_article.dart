@@ -1,10 +1,11 @@
+import '../core/config/constants/response_keys.dart';
 import '../core/utils/json_read.dart';
 
 /// A knowledge base article.
 class KnowledgeArticle {
   factory KnowledgeArticle.fromJson(Map<String, dynamic> json) =>
       KnowledgeArticle(
-        id: JsonRead.integer(json['id']),
+        id: JsonRead.integer(json[ResponseKey.resourceId]),
         category: JsonRead.text(json['category']),
         title: JsonRead.text(json['title']),
         body: JsonRead.textOrNull(json['body']),

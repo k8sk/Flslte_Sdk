@@ -1,4 +1,5 @@
 import '../../../contracts/plan_api.dart';
+import '../../../core/config/constants/response_keys.dart';
 import '../../../core/utils/json_read.dart';
 import '../../../models/plan.dart';
 import '../../panel_context.dart';
@@ -22,7 +23,7 @@ class V2boardPlanApi implements PlanApi {
   Future<Plan?> getPlan(int id) async {
     final payload = await _context.getPayload(
       _context.paths.planFetch,
-      query: <String, dynamic>{'id': id},
+      query: <String, dynamic>{RequestKey.resourceId: id},
     );
     final json = JsonRead.asMap(payload);
     return json == null ? null : _decode(json);
