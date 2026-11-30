@@ -55,14 +55,18 @@ lib/
     │   ├── auth/                令牌管理、存储契约、安全等级
     │   ├── config/              配置 + 常量（路径/状态码/单位/文案）
     │   ├── http/                单出口 HttpClient + 3 个拦截器
+    │   ├── network/             端点管理：Resolver、健康探测、选择器、重试策略
+    │   ├── remote_config/       远程配置：JCS、Ed25519 验签、镜像、原子快照
+    │   ├── update/              版本比较、更新决策、下载与包签名验证
     │   ├── response/            统一信封 + 面板解析器接口
-    │   ├── error/               9 类异常 + 映射器
+    │   ├── error/               10 类异常 + 映射器
     │   ├── logging/
     │   └── utils/               JSON 读取、价格/流量编解码
     ├── contracts/               11 个纯接口（无实现、无依赖）
     ├── models/                  19 个不可变模型
     └── panels/
-        ├── panel_type.dart      xboard | v2board
+        ├── panel_type.dart      xboard | v2board（含 xiaoV2Board 别名）
+        ├── path_safety.dart     每个端点的重试安全性分类
         ├── panel_profile.dart   面板策略值对象
         ├── panel_registry.dart  唯一同时知道两个面板的文件
         ├── xboard/              路径 + 信封解析 + 11 个 API
@@ -80,7 +84,7 @@ lib/
 ```bash
 flutter pub get
 flutter analyze          # 应为 No issues found
-flutter test             # 208 条，全部离线
+flutter test             # 363 条，全部离线
 ```
 
 `test/arch/` 下的两组用例强制架构约束：

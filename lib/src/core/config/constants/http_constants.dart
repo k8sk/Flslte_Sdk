@@ -30,4 +30,7 @@ abstract final class HttpConstants {
   static const int statusValidationFailed = 422;
   static const int statusTooManyRequests = 429;
   static const int statusServerError = 500;
+  static const int statusBadGateway = 502;
+  static const int statusServiceUnavailable = 503;
+  static const int statusGatewayTimeout = 504;
 }

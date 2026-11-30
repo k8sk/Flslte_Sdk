@@ -4,10 +4,12 @@ import '../core/error/flslte_exception.dart';
 import '../core/http/http_client.dart';
 import '../core/http/http_request.dart';
 import '../core/logging/sdk_logger.dart';
+import '../core/network/retry_safety.dart';
 import '../core/response/api_envelope.dart';
 import '../core/utils/json_read.dart';
 import '../models/auth_result.dart';
 import 'api_paths.dart';
+import 'path_safety.dart';
 
 /// Shared collaborators and response helpers for one panel's API classes.
 class PanelContext {
@@ -17,6 +19,7 @@ class PanelContext {
     required this.priceFormat,
     required this.messages,
     required this.logger,
+    this.retrySafety = const <String, RetrySafety>{},
   });
 
   final HttpClient client;
@@ -25,18 +28,25 @@ class PanelContext {
   final SdkErrorMessages messages;
   final SdkLogger logger;
 
+  /// Retry classification per path, so every helper below tags its request.
+  final Map<String, RetrySafety> retrySafety;
+
   Future<ApiEnvelope<Object?>> send(HttpRequest request) =>
       client.send(request);
 
   /// GET returning the payload, throwing when it is absent.
   Future<Object?> getPayload(String path, {Map<String, dynamic>? query}) async {
-    final envelope = await client.send(HttpRequest.get(path, query: query));
+    final envelope = await client.send(
+      HttpRequest.get(path, query: query, retrySafety: _safetyOf(path)),
+    );
     return envelope.requireData(messages.emptyResponse);
   }
 
   /// POST returning the payload, throwing when it is absent.
   Future<Object?> postPayload(String path, {Object? body}) async {
-    final envelope = await client.send(HttpRequest.post(path, body: body));
+    final envelope = await client.send(
+      HttpRequest.post(path, body: body, retrySafety: _safetyOf(path)),
+    );
     return envelope.requireData(messages.emptyResponse);
   }
 
@@ -45,11 +55,16 @@ class PanelContext {
   /// The envelope is still checked so a panel reporting failure through
   /// `{data: false}` is not silently treated as success.
   Future<void> postVoid(String path, {Object? body}) async {
-    final envelope = await client.send(HttpRequest.post(path, body: body));
+    final envelope = await client.send(
+      HttpRequest.post(path, body: body, retrySafety: _safetyOf(path)),
+    );
     if (!envelope.isSuccess) {
       throw ApiException(envelope.message ?? messages.requestFailed);
     }
   }
+
+  RetrySafety _safetyOf(String path) =>
+      retrySafety[path] ?? safetyOfPath(paths, path);
 
   /// Request whose body sits outside the envelope contract.
   Future<Object?> sendRaw(HttpRequest request) => client.sendRaw(request);

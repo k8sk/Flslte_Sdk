@@ -70,7 +70,7 @@ await sdk.dispose();
 
 ## Quality
 
-- 208 offline tests running against a mocked transport, no panel account needed
+- 363 offline tests running against a mocked transport, no panel account needed
 - Layering direction, panel isolation, endpoint contracts and the no-hardcoding
   rule are enforced mechanically by architecture tests
 - CI runs formatting, static analysis and the full suite on every push and PR
@@ -78,11 +78,14 @@ await sdk.dispose();
 ## Known limitations
 
 - No certificate pinning; transport security is the platform's TLS
-- No automatic retry and no request deduplication; idempotency belongs to the caller
+- Automatic retry is limited to `safe` endpoints; orders, payments and
+  withdrawals are never replayed
 - Panel endpoints not wrapped: `checkLogin`, `telegram/getBotInfo`,
   `redeemgiftcard`, `gift-card/*`, `server/fetch`
 - Token storage defaults to plaintext; commercial clients must inject a
   keystore-backed `TokenStore`
+- Installer signature checks (APK certificate / Authenticode) must be supplied
+  as a host `PackageVerifier`; without one every install is refused
 
 ---
 

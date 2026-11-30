@@ -8,32 +8,45 @@ import '../error/error_message_reader.dart';
 import '../error/exception_mapper.dart';
 import '../error/flslte_exception.dart';
 import '../logging/sdk_logger.dart';
+import '../network/api_endpoint.dart';
+import '../network/api_endpoint_resolver.dart';
+import '../network/retry_policy.dart';
+import '../network/transport_classifier.dart';
 import '../response/api_envelope.dart';
 import '../response/envelope_parser.dart';
 import 'dio_factory.dart';
 import 'http_request.dart';
 
+/// Reports a request outcome back to the endpoint manager.
+///
+/// `HttpClient` stays ignorant of which resolver implementation is in use, so
+/// a fixed single-address resolver simply leaves this hook unset.
+typedef EndpointReporter =
+    void Function(String endpointId, FlslteException error);
+
 /// Single exit point for every network call.
 ///
-/// Responsibilities are limited to: issue the request, decode the body through
-/// the panel [EnvelopeParser], convert failures into [FlslteException], and —
-/// when the host opted into [AuthFailurePolicy.clearToken] — revoke the stored
-/// token after a `401`/`403`. Business rules stay in the panel API
+/// Responsibilities are limited to: resolve the endpoint for each request,
+/// issue it, decode the body through the panel [EnvelopeParser], retry only
+/// what is safe to retry, report failures to the endpoint manager, and convert
+/// failures into [FlslteException]. Business rules stay in the panel API
 /// implementations.
 class HttpClient {
   HttpClient({
     required DioTransport transport,
-    required String baseUrl,
+    required ApiEndpointResolver resolver,
     required EnvelopeParser parser,
     required SdkErrorMessages messages,
     required SdkLogger logger,
     required TokenManager tokenManager,
     this.authFailurePolicy = AuthFailurePolicy.keepToken,
     this.language,
+    this.retryPolicy = const RetryPolicy(),
+    this.reporter,
   }) : _dio = transport.dio,
        _options = transport.requestOptions,
        _ownsDio = transport.ownsDio,
-       _baseUrl = baseUrl,
+       _resolver = resolver,
        _parser = parser,
        _messages = messages,
        _logger = logger,
@@ -43,7 +56,7 @@ class HttpClient {
   final Dio _dio;
   final Options _options;
   final bool _ownsDio;
-  final String _baseUrl;
+  final ApiEndpointResolver _resolver;
   final EnvelopeParser _parser;
   final SdkErrorMessages _messages;
   final SdkLogger _logger;
@@ -55,6 +68,9 @@ class HttpClient {
 
   /// Sent as `Content-Language` so panel messages match the host locale.
   final String? language;
+
+  final RetryPolicy retryPolicy;
+  final EndpointReporter? reporter;
 
   /// Sends [request] and returns the decoded envelope.
   ///
@@ -79,9 +95,46 @@ class HttpClient {
   Future<Object?> sendRaw(HttpRequest request) => _sendRaw(request);
 
   Future<Object?> _sendRaw(HttpRequest request) async {
+    final safety = request.retrySafety;
+    // The endpoint that produced the final failure. Reported once, after the
+    // retries settle, so one user action cannot count as several failures and
+    // trip the circuit breaker early.
+    String? failedEndpointId;
+    FlslteException? lastError;
+    try {
+      return await retryPolicy.run(
+        (_) => _attemptOnce(
+          request,
+          onFailure: (id, error) {
+            failedEndpointId = id;
+            lastError = error;
+          },
+        ),
+        safety: safety,
+        isRetryable: (error) =>
+            error is FlslteException &&
+            TransportClassifier.isEndpointFault(error),
+      );
+    } finally {
+      final endpointId = failedEndpointId;
+      final error = lastError;
+      if (endpointId != null && error != null) {
+        reporter?.call(endpointId, error);
+      }
+    }
+  }
+
+  Future<Object?> _attemptOnce(
+    HttpRequest request, {
+    required void Function(String endpointId, FlslteException error) onFailure,
+  }) async {
+    final endpoint = _resolver.current;
+    if (endpoint == null) {
+      throw NetworkException(_messages.networkUnreachable);
+    }
     try {
       final response = await _dio.request<dynamic>(
-        _absolute(request.path),
+        _absolute(endpoint, request.path),
         data: request.body,
         queryParameters: request.query,
         options: _mergedOptions(request.method),
@@ -90,6 +143,7 @@ class HttpClient {
     } on DioException catch (error) {
       final mapped = _translate(error);
       await _enforceAuthPolicy(mapped);
+      onFailure(endpoint.id, mapped);
       throw mapped;
     }
   }
@@ -116,15 +170,17 @@ class HttpClient {
     }
   }
 
-  /// The SDK owns the URL it addresses, so the path is resolved here instead of
-  /// relying on the transport's `baseUrl`, which may belong to the host.
-  String _absolute(String path) {
+  /// Resolves [path] against the current endpoint.
+  ///
+  /// The SDK owns the URL it addresses, so it is built here instead of relying
+  /// on the transport's `baseUrl`, which may belong to the host and may point
+  /// at whichever node the resolver is using right now.
+  String _absolute(ApiEndpoint endpoint, String path) {
     if (path.startsWith(HttpConstants.schemeHttp) ||
         path.startsWith(HttpConstants.schemeHttps)) {
       return path;
     }
-    final normalized = path.startsWith('/') ? path : '/$path';
-    return '$_baseUrl$normalized';
+    return endpoint.resolve(path);
   }
 
   Options _mergedOptions(String method) {

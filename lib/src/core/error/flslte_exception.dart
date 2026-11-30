@@ -65,3 +65,8 @@ class EnvelopeException extends FlslteException {
 class UnsupportedOperationException extends FlslteException {
   const UnsupportedOperationException(super.message);
 }
+
+/// An application update could not be fetched or did not pass verification.
+class UpdateException extends FlslteException {
+  const UpdateException(super.message);
+}

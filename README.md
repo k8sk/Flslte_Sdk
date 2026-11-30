@@ -60,16 +60,18 @@ await sdk.dispose();
 
 ## 质量保障
 
-- 208 条离线测试，全部通过 mock 传输层运行，无需面板账号
+- 363 条离线测试，全部通过 mock 传输层运行，无需面板账号
 - 分层方向、面板隔离、端点契约与禁止硬编码均由架构测试机械强制
+- 每个端点的重试安全性由测试强制（新增端点漏标会失败）
 - CI 在每次 push 与 PR 时执行格式检查、静态分析与全量测试
 
 ## 已知限制
 
 - 无证书固定，传输安全依赖平台 TLS
-- 无自动重试与请求去重，幂等性由调用方决定
+- 自动重试**仅限** `safe` 端点；订单、支付、提现等一律不重放
 - 面板存在但未封装的端点：`checkLogin`、`telegram/getBotInfo`、`redeemgiftcard`、`gift-card/*`、`server/fetch`
 - 令牌默认明文存储，商业客户端必须注入 keystore `TokenStore`
+- 安装包平台签名验证（APK 证书 / Authenticode）需宿主实现 `PackageVerifier`；未注入时一律拒绝安装
 
 ---
 

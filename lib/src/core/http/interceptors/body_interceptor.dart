@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../../config/http_config.dart';
 import '../../logging/sdk_logger.dart';
+import '../../network/endpoint_origin.dart';
 import 'sdk_interceptor.dart';
 
 /// Removes a deployment-specific marker from response bodies and decodes JSON.
@@ -18,21 +19,21 @@ class BodyInterceptor extends Interceptor with SdkInterceptor {
   const BodyInterceptor({
     required this.httpConfig,
     required this.logger,
-    this.origin,
+    this.origins,
   });
 
   final HttpConfig httpConfig;
   final SdkLogger logger;
 
   @override
-  final String? origin;
+  final Set<EndpointOrigin>? origins;
 
   @override
   void onResponse(
     Response<dynamic> response,
     ResponseInterceptorHandler handler,
   ) {
-    if (_belongs(response.requestOptions)) {
+    if (belongs(response.requestOptions)) {
       response.data = decode(response.data);
     }
     handler.next(response);
@@ -41,18 +42,10 @@ class BodyInterceptor extends Interceptor with SdkInterceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
     final response = err.response;
-    if (response != null && _belongs(response.requestOptions)) {
+    if (response != null && belongs(response.requestOptions)) {
       response.data = decode(response.data);
     }
     handler.next(err);
-  }
-
-  bool _belongs(RequestOptions options) {
-    final origin = this.origin;
-    if (origin == null) {
-      return true;
-    }
-    return options.uri.toString().startsWith(origin);
   }
 
   /// Decodes [body] for transport-level consumption.

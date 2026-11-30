@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../logging/sdk_logger.dart';
+import '../../network/endpoint_origin.dart';
 import 'sdk_interceptor.dart';
 
 /// Emits one debug line per request/response pair.
@@ -12,18 +13,16 @@ import 'sdk_interceptor.dart';
 /// With [origin] set the interceptor ignores requests outside the panel origin,
 /// so a host-owned Dio does not log the host's own traffic through the SDK.
 class RequestLogInterceptor extends Interceptor with SdkInterceptor {
-  const RequestLogInterceptor(this._logger, {String? origin})
-    : _origin = origin;
+  const RequestLogInterceptor(this._logger, {this.origins});
 
   final SdkLogger _logger;
-  final String? _origin;
 
   @override
-  String? get origin => _origin;
+  final Set<EndpointOrigin>? origins;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (_belongs(options)) {
+    if (belongs(options)) {
       _logger.debug('--> ${options.method} ${_safeUri(options.uri)}');
     }
     handler.next(options);
@@ -34,7 +33,7 @@ class RequestLogInterceptor extends Interceptor with SdkInterceptor {
     Response<dynamic> response,
     ResponseInterceptorHandler handler,
   ) {
-    if (_belongs(response.requestOptions)) {
+    if (belongs(response.requestOptions)) {
       _logger.debug(
         '<-- ${response.statusCode} ${_safeUri(response.requestOptions.uri)} '
         '(${_describe(response.data)})',
@@ -45,21 +44,13 @@ class RequestLogInterceptor extends Interceptor with SdkInterceptor {
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
-    if (_belongs(err.requestOptions)) {
+    if (belongs(err.requestOptions)) {
       _logger.warning(
         '<-- ${err.response?.statusCode ?? 'no-status'} '
         '${_safeUri(err.requestOptions.uri)} (${err.type.name})',
       );
     }
     handler.next(err);
-  }
-
-  bool _belongs(RequestOptions options) {
-    final origin = _origin;
-    if (origin == null) {
-      return true;
-    }
-    return options.uri.toString().startsWith(origin);
   }
 
   /// Path only: scheme, host and query are dropped so no credential reaches a
