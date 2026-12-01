@@ -67,10 +67,20 @@ void main() {
     test('a neutral result never strands an endpoint in checking', () {
       // Regression: a probe path that needs auth answers 401, which maps to
       // neutral. Leaving the state at `checking` ranked the node below every
-      // healthy peer for the rest of the process.
+      // healthy peer for the rest of the process. It must not be promoted to
+      // healthy either — neutral says nothing about the node's health.
       final health = EndpointHealth(state: EndpointState.checking);
       health.observe(ProbeVerdict.neutral, base);
-      expect(health.state, EndpointState.healthy);
+      expect(health.state, EndpointState.unknown);
+      expect(health.state.isSelectable, isTrue);
+    });
+
+    test('a neutral result does not rescue a failed half-open trial', () {
+      // A half-open probe that neither succeeds nor fails must not advance
+      // recovery; the node stays out until a real success arrives.
+      final health = EndpointHealth(state: EndpointState.halfOpen);
+      health.observe(ProbeVerdict.neutral, base);
+      expect(health.state, EndpointState.halfOpen);
     });
 
     test('a certificate error isolates the node', () {

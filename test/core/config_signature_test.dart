@@ -26,9 +26,53 @@ void main() {
       expect(Jcs.canonicalString(1234567890123), '1234567890123');
     });
 
-    test('expands exponent notation', () {
-      expect(Jcs.canonicalString(1.5e-7), '0.00000015');
-      expect(Jcs.canonicalString(1e21), '1000000000000000000000');
+    test('uses ECMAScript exponent rules, not blanket expansion', () {
+      // RFC 8785 defers to ES6 Number::toString. Plain decimal is used only
+      // while 1e-7 < |x| < 1e21; outside that range an explicit exponent is
+      // mandatory, so these must NOT be expanded.
+      expect(Jcs.canonicalString(1.5e-7), '1.5e-7');
+      expect(Jcs.canonicalString(1e-7), '1e-7');
+      expect(Jcs.canonicalString(1e21), '1e+21');
+      expect(Jcs.canonicalString(1e30), '1e+30');
+      expect(Jcs.canonicalString(1e-27), '1e-27');
+      // Inside the range, plain decimal.
+      expect(Jcs.canonicalString(1e-6), '0.000001');
+      expect(Jcs.canonicalString(1e20), '100000000000000000000');
+    });
+
+    test('matches the RFC 8785 Appendix B vectors', () {
+      final vectors = <double, String>{
+        0: '0',
+        -0.0: '0',
+        1: '1',
+        -1: '-1',
+        1.5: '1.5',
+        333333333.33333329: '333333333.3333333',
+        4.50: '4.5',
+        2e-3: '0.002',
+        0.1: '0.1',
+        100: '100',
+        9007199254740992.0: '9007199254740992',
+        9007199254740994.0: '9007199254740994',
+        5e-324: '5e-324',
+        1.7976931348623157e308: '1.7976931348623157e+308',
+      };
+      vectors.forEach((value, expected) {
+        expect(
+          Jcs.canonicalString(value),
+          expected,
+          reason: 'canonical form of $value',
+        );
+      });
+    });
+
+    test('rejects non-finite numbers', () {
+      expect(() => Jcs.canonicalString(double.nan), throwsArgumentError);
+      expect(() => Jcs.canonicalString(double.infinity), throwsArgumentError);
+      expect(
+        () => Jcs.canonicalString(double.negativeInfinity),
+        throwsArgumentError,
+      );
     });
 
     test('escapes strings so they round-trip', () {

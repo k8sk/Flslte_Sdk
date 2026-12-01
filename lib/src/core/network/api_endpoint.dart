@@ -1,4 +1,5 @@
 import 'endpoint_origin.dart';
+import 'transport_policy.dart';
 
 /// One address a panel cluster answers on.
 ///
@@ -31,6 +32,15 @@ class ApiEndpoint {
   EndpointOrigin? get origin => EndpointOrigin.parse(baseUrl);
 
   bool get isValid => origin != null;
+
+  /// Whether this endpoint may be used under [policy].
+  ///
+  /// A production policy drops every `http://` endpoint here, so a
+  /// mis-published configuration cannot route the token over cleartext.
+  bool isPermittedBy(TransportPolicy policy) {
+    final parsed = origin;
+    return parsed != null && policy.permits(parsed);
+  }
 
   /// `baseUrl` plus [path], as one absolute URL.
   String resolve(String path) {

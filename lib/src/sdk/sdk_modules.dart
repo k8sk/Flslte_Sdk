@@ -15,6 +15,7 @@ import '../core/network/api_endpoint_resolver.dart';
 import '../core/network/config_endpoint_resolver.dart';
 import '../core/network/endpoint_origin.dart';
 import '../core/network/fixed_endpoint_resolver.dart';
+import '../core/network/transport_policy.dart';
 import '../panels/panel_apis.dart';
 import '../panels/panel_context.dart';
 import '../panels/panel_profile.dart';
@@ -107,6 +108,12 @@ class SdkModules {
       tokenManager: tokenManager,
       authFailurePolicy: config.authFailurePolicy,
       reporter: _reporterFor(resolver, logger),
+      // The legacy opt-in must reach the transport policy, or a host that was
+      // deliberately running against a local plaintext panel would break.
+      // `allowInsecureBaseUrl` defaults to false, so production is unaffected.
+      transportPolicy: TransportPolicy.withInsecureHttp(
+        allowed: config.httpConfig.allowInsecureBaseUrl,
+      ),
     );
     final context = PanelContext(
       client: client,

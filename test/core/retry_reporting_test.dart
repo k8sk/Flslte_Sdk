@@ -90,28 +90,34 @@ ApiEndpoint _endpoint(String id, String host, {int priority = 1}) =>
     ApiEndpoint(id: id, clusterId: 'c', baseUrl: host, priority: priority);
 
 void main() {
-  test('a retried request reports one failure, not one per attempt', () async {
-    final adapter = _AlwaysStatus(503);
-    final reported = <String>[];
+  test(
+    'each failed attempt is reported so the resolver can fail over',
+    () async {
+      // Reporting happens per attempt, not once per request: the resolver has to
+      // see the fault before the next attempt picks an endpoint, otherwise a
+      // request never fails over inside its own retry loop.
+      final adapter = _AlwaysStatus(503);
+      final reported = <String>[];
 
-    final client = _client(
-      adapter,
-      reporter: (id, error) => reported.add('$id:${error.statusCode}'),
-      resolver: _Node(_endpoint('a', 'https://a.test')),
-    );
+      final client = _client(
+        adapter,
+        reporter: (id, error) => reported.add('$id:${error.statusCode}'),
+        resolver: _Node(_endpoint('a', 'https://a.test')),
+      );
 
-    await expectLater(
-      client.send(HttpRequest.get('/api/v1/user/info')),
-      throwsA(isA<ApiException>()),
-    );
+      await expectLater(
+        client.send(HttpRequest.get('/api/v1/user/info')),
+        throwsA(isA<ApiException>()),
+      );
 
-    expect(adapter.calls, greaterThan(1), reason: 'the GET was retried');
-    expect(
-      reported,
-      hasLength(1),
-      reason: 'one action must count as one failure against the endpoint',
-    );
-  });
+      expect(adapter.calls, greaterThan(1), reason: 'the GET was retried');
+      expect(
+        reported,
+        hasLength(adapter.calls),
+        reason: 'one report per failed attempt',
+      );
+    },
+  );
 
   test('a non-retried failure still reports exactly once', () async {
     final adapter = _AlwaysStatus(503);

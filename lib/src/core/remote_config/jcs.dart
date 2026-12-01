@@ -72,11 +72,12 @@ abstract final class Jcs {
     out.write('}');
   }
 
-  /// ES6 `Number::toString` for the values a manifest can carry.
+  /// ECMAScript `Number::toString`, as RFC 8785 §3.2.2.3 requires.
   ///
-  /// Integers print plainly; doubles use the shortest round-trippable form and
-  /// never exponential notation for the magnitude range configs use, which is
-  /// what RFC 8785 requires.
+  /// The rule is not "always expand" or "never expand": ECMAScript uses plain
+  /// decimal only in `1e-7 < |x| < 1e21`, and otherwise writes exponent form
+  /// with an explicit `+` for positive exponents. `1.5e-7` therefore stays
+  /// `1.5e-7`, `1e21` becomes `1e+21`, while `0.000001` stays plain.
   static String _number(num value) {
     if (value is int) {
       return value.toString();
@@ -85,37 +86,87 @@ abstract final class Jcs {
     if (!doubleValue.isFinite) {
       throw ArgumentError('JCS cannot serialise a non-finite number');
     }
+    if (doubleValue == 0) {
+      // Also covers -0.0, which ECMAScript renders as "0".
+      return '0';
+    }
+    // Integers within the safe range print without a decimal point.
     if (doubleValue == doubleValue.truncate() &&
         doubleValue.abs() < 9007199254740992) {
-      final asInt = doubleValue.toInt();
-      // Render -0 as 0, as the spec requires.
-      return asInt == 0 ? '0' : asInt.toString();
+      return doubleValue.toInt().toString();
     }
-    // toString() already produces the shortest representation that round-trips.
-    final text = doubleValue.toString();
-    return text.contains('e') ? _expandExponent(text) : text;
+    final shortest = _shortestDigits(doubleValue);
+    final magnitude = _decimalExponent(doubleValue);
+    return _ecmaFormat(shortest, magnitude, doubleValue.isNegative);
   }
 
-  /// Expands Dart's `1.5e-7` form into plain decimal, which JCS requires.
-  static String _expandExponent(String source) {
-    final match = RegExp(
-      r'^([+-]?)(\d+)(?:\.(\d+))?e([+-]?\d+)$',
-    ).firstMatch(source);
-    if (match == null) {
-      return source;
+  /// The shortest digit string that round-trips, plus its decimal exponent.
+  ///
+  /// Dart's `toString` already produces the shortest round-tripping
+  /// representation, so it is used as the source rather than re-deriving
+  /// shortest-digit output from first principles.
+  static String _shortestDigits(double value) {
+    final text = value.abs().toString();
+    final exponentMatch = RegExp(
+      r'^(\d)(?:\.(\d+))?e([+-]?\d+)$',
+    ).firstMatch(text);
+    if (exponentMatch != null) {
+      final whole = exponentMatch.group(1)!;
+      final fraction = exponentMatch.group(2) ?? '';
+      return '$whole$fraction';
     }
-    final sign = match.group(1) == '-' ? '-' : '';
-    final whole = match.group(2)!;
-    final fraction = match.group(3) ?? '';
-    final exponent = int.parse(match.group(4)!);
-    final digits = '$whole$fraction';
-    final point = whole.length + exponent;
-    if (point <= 0) {
-      return '${sign}0.${'0' * -point}$digits';
+    // Dart appends ".0" to an integral double; drop it so it does not count as
+    // a significant digit.
+    final dot = text.indexOf('.');
+    if (dot >= 0 && text.substring(dot + 1).split('').every((c) => c == '0')) {
+      return text.substring(0, dot);
     }
-    if (point >= digits.length) {
-      return '$sign$digits${'0' * (point - digits.length)}';
+    return text.replaceFirst('.', '');
+  }
+
+  /// Decimal exponent `n` such that the value is `d.ddd × 10^n`.
+  static int _decimalExponent(double value) {
+    final text = value.abs().toString();
+    final exponentMatch = RegExp(
+      r'^(\d)(?:\.(\d+))?e([+-]?\d+)$',
+    ).firstMatch(text);
+    if (exponentMatch != null) {
+      return int.parse(exponentMatch.group(3)!);
     }
-    return '$sign${digits.substring(0, point)}.${digits.substring(point)}';
+    final dot = text.indexOf('.');
+    if (dot < 0) {
+      // A plain integer string such as "1" or "1000": exponent is length-1.
+      return text.length - 1;
+    }
+    final leading = RegExp(r'^0*').firstMatch(text)!.group(0)!;
+    if (leading.length == text.length - 1) {
+      // All zeros before the dot (e.g. "0.0001"): count zeros after the dot.
+      final fraction = text.substring(2);
+      final zeros = RegExp(r'^0*').firstMatch(fraction)!.group(0)!;
+      return -(zeros.length + 1);
+    }
+    // A trailing ".0" is not significant, so it does not shift the exponent.
+    return dot - 1;
+  }
+
+  /// Formats [digits] with decimal exponent [exponent] per ECMAScript rules.
+  static String _ecmaFormat(String digits, int exponent, bool negative) {
+    final sign = negative ? '-' : '';
+    final length = digits.length;
+    if (exponent >= -6 && exponent < 21) {
+      if (exponent >= length - 1) {
+        // Integer with trailing zeros: "1" + "000".
+        return '$sign$digits${'0' * (exponent - length + 1)}';
+      }
+      if (exponent >= 0) {
+        final split = exponent + 1;
+        return '$sign${digits.substring(0, split)}.${digits.substring(split)}';
+      }
+      return '${sign}0.${'0' * (-exponent - 1)}$digits';
+    }
+    final head = digits.substring(0, 1);
+    final tail = length > 1 ? '.${digits.substring(1)}' : '';
+    final expSign = exponent < 0 ? '-' : '+';
+    return '$sign$head${tail}e$expSign${exponent.abs()}';
   }
 }

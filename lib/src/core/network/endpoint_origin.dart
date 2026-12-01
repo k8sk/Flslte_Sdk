@@ -18,6 +18,9 @@ class EndpointOrigin {
   /// Effective port, so `https://h` and `https://h:443` are the same origin.
   final int port;
 
+  /// Whether this origin is protected in transit.
+  bool get isSecure => scheme == AppConstants.schemeHttps;
+
   /// Parses [raw], returning `null` unless it is an absolute http(s) URL.
   static EndpointOrigin? parse(String raw) {
     final uri = Uri.tryParse(raw.trim());

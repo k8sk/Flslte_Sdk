@@ -11,6 +11,7 @@ import 'endpoint_health_checker.dart';
 import 'endpoint_selector.dart';
 import 'probe_verdict.dart';
 import 'transport_classifier.dart';
+import 'transport_policy.dart';
 
 /// Default resolver: a fixed cluster of endpoints, probed on a timer.
 ///
@@ -25,16 +26,29 @@ class ConfigEndpointResolver implements ApiEndpointResolver {
     required SdkLogger logger,
     EndpointSelector selector = const EndpointSelector(),
     Duration probeInterval = NetworkConstants.probeInterval,
+    TransportPolicy transportPolicy = const TransportPolicy(),
+    bool probeOnInitialize = true,
   }) : _clusterId = clusterId,
        _checker = checker,
        _logger = logger,
        _selector = selector,
        _probeInterval = probeInterval,
+       _probeOnInitialize = probeOnInitialize,
        _endpoints = endpoints
-           .where((e) => e.clusterId == clusterId && e.isValid)
+           .where(
+             (e) =>
+                 e.clusterId == clusterId && e.isPermittedBy(transportPolicy),
+           )
            .toList(growable: false) {
     for (final endpoint in _endpoints) {
-      _health[endpoint.id] = EndpointHealth();
+      _health[endpoint.id] = _checker.newHealth();
+    }
+    final dropped = endpoints.length - _endpoints.length;
+    if (dropped > 0) {
+      _logger.warning(
+        'dropped $dropped endpoint(s) that are invalid, in another cluster, '
+        'or not permitted by the transport policy',
+      );
     }
   }
 
@@ -43,6 +57,7 @@ class ConfigEndpointResolver implements ApiEndpointResolver {
   final SdkLogger _logger;
   final EndpointSelector _selector;
   final Duration _probeInterval;
+  final bool _probeOnInitialize;
   final List<ApiEndpoint> _endpoints;
   final Map<String, EndpointHealth> _health = <String, EndpointHealth>{};
 
@@ -74,13 +89,26 @@ class ConfigEndpointResolver implements ApiEndpointResolver {
       );
       return;
     }
-    await _sweep();
+    // Health checking may be disabled entirely; then there is no start-up
+    // sweep either, and selection rests on the configured priority alone.
+    if (_probeOnInitialize) {
+      await _sweep();
+    } else {
+      _reselect();
+    }
     _startTimer();
   }
 
   @override
   Future<void> refreshHealth() => _sweep();
 
+  /// Moves traffic off the current endpoint without recording a failure.
+  ///
+  /// The HTTP layer reports each failed attempt through [recordFailure] before
+  /// asking to move, so counting here again would double-count one failure and
+  /// trip the circuit breaker at half the configured threshold. The moved-from
+  /// node keeps whatever health its recorded failures earned; the selector then
+  /// simply prefers another node because this one is excluded.
   @override
   Future<void> forceFailover() async {
     final current = _current;
@@ -88,8 +116,25 @@ class ConfigEndpointResolver implements ApiEndpointResolver {
       await _sweep();
       return;
     }
-    _health[current.id]?.forceOpen('forced failover', DateTime.now());
-    _reselect();
+    final movedFrom = current.id;
+    final next = _selector.select(
+      endpoints: _endpoints,
+      health: _health,
+      currentId: null,
+      exclude: <String>{movedFrom},
+    );
+    if (next == null) {
+      // Nothing else is selectable; staying is the only option.
+      _logger.warning(
+        'no alternative endpoint to fail over to for $_clusterId',
+      );
+      return;
+    }
+    _logger.info('failover from $movedFrom to ${next.id} (${next.baseUrl})');
+    _current = next;
+    if (!_controller.isClosed) {
+      _controller.add(next);
+    }
   }
 
   /// Records a request-level failure and reselects when it changes the pick.

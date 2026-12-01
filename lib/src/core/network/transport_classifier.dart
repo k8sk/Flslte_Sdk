@@ -13,6 +13,12 @@ import 'probe_verdict.dart';
 abstract final class TransportClassifier {
   /// Health verdict for a failed request on an endpoint.
   static ProbeVerdict classify(FlslteException error) {
+    if (error is TransportPolicyException) {
+      // The SDK refused to send; nothing reached the node, so this says
+      // nothing about its health. Counting it would let a misconfiguration
+      // open a node that is actually fine.
+      return ProbeVerdict.neutral;
+    }
     if (error is CertificateException) {
       return ProbeVerdict.certificateError;
     }

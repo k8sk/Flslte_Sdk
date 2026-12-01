@@ -1,4 +1,5 @@
 import '../network/api_endpoint.dart';
+import '../network/transport_policy.dart';
 import '../utils/json_read.dart';
 
 /// One entry of `panels.json`'s `endpoints` array.
@@ -36,8 +37,9 @@ class PanelEndpointConfig {
 
 /// Health-check tuning published in `panels.json`.
 ///
-/// Absent values fall back to [NetworkConstants] defaults, so a minimal
-/// document still produces a safe configuration.
+/// Absent values fall back to safe defaults. Out-of-range values are clamped
+/// rather than trusted: a published `failure_threshold: 0` would open every
+/// node on its first hiccup, and a negative interval would be nonsense.
 class PanelHealthConfig {
   const PanelHealthConfig({
     this.enabled = true,
@@ -70,8 +72,19 @@ class PanelHealthConfig {
   final int failureThreshold;
   final int recoveryThreshold;
 
+  /// Failure threshold actually used, clamped to at least one failure.
+  int get effectiveFailureThreshold =>
+      failureThreshold < 1 ? 1 : failureThreshold;
+
+  /// Recovery threshold actually used, clamped to at least one success.
+  int get effectiveRecoveryThreshold =>
+      recoveryThreshold < 1 ? 1 : recoveryThreshold;
+
+  /// Probe timeout actually used, clamped so it is never zero or negative.
+  Duration get timeout =>
+      Duration(milliseconds: timeoutMs < 1 ? 5000 : timeoutMs);
+
   Duration get interval => Duration(seconds: intervalSeconds);
-  Duration get timeout => Duration(milliseconds: timeoutMs);
 }
 
 /// Parsed `panels.json`.
@@ -102,7 +115,14 @@ class PanelsConfig {
   bool get isUsable => endpoints.isNotEmpty;
 
   /// Parses [json], or returns `null` when the document is not usable at all.
-  static PanelsConfig? tryFromJson(Object? json) {
+  ///
+  /// [transportPolicy] decides which addresses are acceptable; an `http://`
+  /// endpoint is rejected under the production policy, so a mis-published
+  /// document cannot route the token over cleartext.
+  static PanelsConfig? tryFromJson(
+    Object? json, {
+    TransportPolicy transportPolicy = const TransportPolicy(),
+  }) {
     final map = JsonRead.asMap(json);
     if (map == null) {
       return null;
@@ -142,6 +162,10 @@ class PanelsConfig {
       );
       if (!endpoint.isValid) {
         rejected[entry.id] = 'invalid or non-http(s) base_url';
+        continue;
+      }
+      if (!endpoint.isPermittedBy(transportPolicy)) {
+        rejected[entry.id] = 'cleartext http is not permitted';
         continue;
       }
       endpoints.add(endpoint);

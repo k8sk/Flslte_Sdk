@@ -20,15 +20,27 @@ class EndpointHealthChecker {
     required SdkLogger logger,
     Duration timeout = NetworkConstants.probeTimeout,
     int maxConcurrent = NetworkConstants.maxConcurrentProbes,
+    int failureThreshold = NetworkConstants.failureThreshold,
+    int recoveryThreshold = NetworkConstants.recoveryThreshold,
   }) : _probe = probe,
        _logger = logger,
        _timeout = timeout,
-       _maxConcurrent = maxConcurrent;
+       _maxConcurrent = maxConcurrent,
+       _failureThreshold = failureThreshold,
+       _recoveryThreshold = recoveryThreshold;
 
   final HealthProbe _probe;
   final SdkLogger _logger;
   final Duration _timeout;
   final int _maxConcurrent;
+  final int _failureThreshold;
+  final int _recoveryThreshold;
+
+  /// A health record carrying this checker's thresholds.
+  EndpointHealth newHealth() => EndpointHealth(
+    failureThreshold: _failureThreshold,
+    recoveryThreshold: _recoveryThreshold,
+  );
 
   /// Probes every endpoint and returns the health after the sweep.
   ///
@@ -40,12 +52,28 @@ class EndpointHealthChecker {
     Map<String, EndpointHealth> current,
     DateTime now,
   ) async {
+    // Remember which nodes were open when the sweep began. The state is used to
+    // decide the transition, so it must be captured before any probe runs: a
+    // probe marks its node `checking`, and reading it afterwards would miss the
+    // `open` state entirely and skip the half-open trial.
+    final wasOpen = <String>{};
     final targets = <ApiEndpoint>[];
     for (final endpoint in endpoints) {
       final health = current[endpoint.id];
-      if (health == null || _shouldProbe(health, now)) {
+      if (health == null) {
+        current[endpoint.id] = newHealth();
         targets.add(endpoint);
+        continue;
       }
+      if (health.state == EndpointState.open) {
+        wasOpen.add(endpoint.id);
+        if (!health.readyForTrial(now)) {
+          continue;
+        }
+      } else if (!health.state.isProbeable) {
+        continue;
+      }
+      targets.add(endpoint);
     }
     if (targets.isEmpty) {
       return current;
@@ -60,13 +88,21 @@ class EndpointHealthChecker {
 
     for (var i = 0; i < targets.length; i++) {
       final result = results[i];
+      final endpoint = targets[i];
+      final health = current[endpoint.id]!;
       if (result == null) {
+        // Cancelled or disposed mid-sweep: restore the state we captured so a
+        // skipped probe never leaves the node stuck in `checking`.
+        _restore(health, wasOpen.contains(endpoint.id));
         continue;
       }
-      final endpoint = targets[i];
-      final health = current.putIfAbsent(endpoint.id, EndpointHealth.new);
-      if (health.state == EndpointState.open) {
+      // The probe marks its node `checking`. Put the state back to the one the
+      // transition must be judged against, or a half-open trial would be read
+      // as a fresh node and skip the recovery threshold.
+      if (wasOpen.contains(endpoint.id)) {
         health.state = EndpointState.halfOpen;
+      } else {
+        health.state = _stateBeforeProbe[health] ?? EndpointState.checking;
       }
       health.observe(result.verdict, now, latency: result.latencyMillis);
       _logger.debug(
@@ -74,22 +110,18 @@ class EndpointHealthChecker {
         '-> ${health.state.name}',
       );
     }
+    _stateBeforeProbe.clear();
     return current;
   }
 
-  bool _shouldProbe(EndpointHealth health, DateTime now) {
-    switch (health.state) {
-      case EndpointState.open:
-        return health.readyForTrial(now);
-      case EndpointState.unhealthy:
-      case EndpointState.unknown:
-      case EndpointState.healthy:
-      case EndpointState.degraded:
-      case EndpointState.checking:
-      case EndpointState.halfOpen:
-        return true;
-    }
+  /// Returns a node to the state it had before the sweep started.
+  void _restore(EndpointHealth health, bool wasOpen) {
+    health.state = wasOpen ? EndpointState.open : EndpointState.unhealthy;
   }
+
+  /// State each node held before its probe set it to `checking`.
+  final Map<EndpointHealth, EndpointState> _stateBeforeProbe =
+      <EndpointHealth, EndpointState>{};
 
   Future<ProbeResult?> _probeOne(
     ApiEndpoint endpoint,
@@ -98,6 +130,7 @@ class EndpointHealthChecker {
   ) async {
     final health = current[endpoint.id];
     if (health != null) {
+      _stateBeforeProbe[health] = health.state;
       health.state = EndpointState.checking;
     }
     try {
@@ -110,6 +143,13 @@ class EndpointHealthChecker {
     } on TimeoutException {
       _logger.debug('probe ${endpoint.id} timed out');
       return const ProbeResult.fault('probe timeout');
+    } on Object catch (error) {
+      // A probe is host-supplied code; if it throws something other than a
+      // timeout, the node is unreachable in exactly the same way. Letting the
+      // exception escape would abort the whole sweep and leave this node stuck
+      // in `checking`.
+      _logger.debug('probe ${endpoint.id} threw: $error');
+      return const ProbeResult.fault('probe error');
     }
   }
 }

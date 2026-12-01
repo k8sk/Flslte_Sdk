@@ -12,11 +12,19 @@ class EndpointHealth {
     this.consecutiveFailures = 0,
     this.consecutiveSuccesses = 0,
     this.latencyMillis,
+    this.failureThreshold = NetworkConstants.failureThreshold,
+    this.recoveryThreshold = NetworkConstants.recoveryThreshold,
   });
 
   EndpointState state;
   int consecutiveFailures;
   int consecutiveSuccesses;
+
+  /// Consecutive endpoint-attributable failures that open this node.
+  final int failureThreshold;
+
+  /// Consecutive probe successes an opened node needs before it rejoins.
+  final int recoveryThreshold;
 
   /// EWMA of successful probe latency, or `null` before the first success.
   int? latencyMillis;
@@ -36,19 +44,19 @@ class EndpointHealth {
       case ProbeVerdict.healthy:
         _succeed(now, latency);
       case ProbeVerdict.degraded:
-        // A gateway fault still counts against the node; it must not be
-        // recorded through the success path or the counter resets.
+        // A gateway fault is still a failure, even once. A half-open trial
+        // that fails must reopen immediately rather than advance recovery.
         _fail(now, 'server error');
         if (state != EndpointState.open) {
           state = EndpointState.degraded;
         }
       case ProbeVerdict.neutral:
         // The node answered coherently but said nothing about its health (for
-        // example the probe path requires auth). Leave a settled state alone,
-        // but never strand an endpoint in `checking`: that would rank it below
-        // a healthy peer forever.
-        if (state == EndpointState.checking || state == EndpointState.unknown) {
-          state = EndpointState.healthy;
+        // example the probe path requires auth). Only a node that was merely
+        // `checking` has no verdict yet, and leaving it there would rank it
+        // below a healthy peer forever; every other state is decided.
+        if (state == EndpointState.checking) {
+          state = EndpointState.unknown;
         }
       case ProbeVerdict.transportFault:
         _fail(now, 'transport failure');
@@ -64,17 +72,6 @@ class EndpointHealth {
   /// Records a failure not caused by a probe, such as a request that failed.
   void recordFailure(String reason, DateTime now) => _fail(now, reason);
 
-  /// Takes the node out of rotation immediately, ignoring the threshold.
-  ///
-  /// Used by `forceFailover` and by failures the operator must not wait on.
-  void forceOpen(String reason, DateTime now) {
-    state = EndpointState.open;
-    openedAt = now;
-    lastFailureAt = now;
-    lastReason = reason;
-    consecutiveSuccesses = 0;
-  }
-
   /// Whether the cooldown elapsed and a trial is now allowed.
   bool readyForTrial(DateTime now) {
     final opened = openedAt;
@@ -85,20 +82,19 @@ class EndpointHealth {
 
   void _succeed(DateTime now, int? latency) {
     lastSuccessAt = now;
-    consecutiveFailures = 0;
     consecutiveSuccesses++;
     if (latency != null) {
       latencyMillis = _ewma(latencyMillis, latency);
     }
-    // A node that was taken out of rotation has to prove itself over the whole
-    // recovery window; a node that only wobbled returns on the first good probe.
+    // A node taken out of rotation has to prove itself over the whole recovery
+    // window; a node that only wobbled returns on the first good probe.
     final needsStability =
         state == EndpointState.open ||
         state == EndpointState.halfOpen ||
         state == EndpointState.unhealthy;
-    if (!needsStability ||
-        consecutiveSuccesses >= NetworkConstants.recoveryThreshold) {
+    if (!needsStability || consecutiveSuccesses >= recoveryThreshold) {
       state = EndpointState.healthy;
+      consecutiveFailures = 0;
       openedAt = null;
       lastReason = null;
     }
@@ -110,7 +106,7 @@ class EndpointHealth {
     consecutiveSuccesses = 0;
     consecutiveFailures++;
     if (state == EndpointState.halfOpen ||
-        consecutiveFailures >= NetworkConstants.failureThreshold) {
+        consecutiveFailures >= failureThreshold) {
       state = EndpointState.open;
       openedAt = now;
       return;

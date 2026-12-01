@@ -37,4 +37,16 @@ enum EndpointState {
       this == degraded ||
       this == unknown ||
       this == checking;
+
+  /// Whether a scheduled sweep should probe this node.
+  ///
+  /// `open` is excluded: it is only probed once its cooldown elapses, which the
+  /// checker decides with `readyForTrial`.
+  bool get isProbeable =>
+      this == unknown ||
+      this == checking ||
+      this == healthy ||
+      this == degraded ||
+      this == unhealthy ||
+      this == halfOpen;
 }

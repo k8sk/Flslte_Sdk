@@ -83,7 +83,7 @@ void main() {
       expect(config.rejected['off'], 'disabled');
     });
 
-    test('drops a non-http(s) address', () {
+    test('drops a cleartext http address under the production policy', () {
       final config = PanelsConfig.tryFromJson(
         _panels(
           endpoints: <dynamic>[
@@ -95,8 +95,27 @@ void main() {
           ],
         ),
       )!;
-      // http is a valid origin; ftp is not.
-      expect(config.endpoints.map((e) => e.id), contains('plain'));
+      // Production default forbids cleartext, so both are rejected.
+      expect(config.endpoints, isEmpty);
+      expect(config.rejected['plain'], contains('cleartext'));
+      expect(config.rejected['bad'], contains('invalid'));
+    });
+
+    test('keeps a cleartext http address when the policy allows it', () {
+      final config = PanelsConfig.tryFromJson(
+        _panels(
+          endpoints: <dynamic>[
+            <String, dynamic>{
+              'id': 'plain',
+              'base_url': 'http://a.example.com',
+            },
+            <String, dynamic>{'id': 'bad', 'base_url': 'ftp://b.example.com'},
+          ],
+        ),
+        transportPolicy: const TransportPolicy.development(),
+      )!;
+      // ftp is still rejected even when cleartext http is allowed.
+      expect(config.endpoints.map((e) => e.id), ['plain']);
       expect(config.rejected['bad'], contains('invalid'));
     });
 

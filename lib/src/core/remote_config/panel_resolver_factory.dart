@@ -5,6 +5,7 @@ import '../network/api_endpoint_resolver.dart';
 import '../network/config_endpoint_resolver.dart';
 import '../network/endpoint_health_checker.dart';
 import '../network/probe_result.dart';
+import '../network/transport_policy.dart';
 import 'panels_config.dart';
 
 /// Builds an [ApiEndpointResolver] from a parsed `panels.json`.
@@ -23,6 +24,7 @@ abstract final class PanelResolverFactory {
     required PanelsConfig? config,
     required HealthProbe probe,
     required SdkLogger logger,
+    TransportPolicy transportPolicy = const TransportPolicy(),
   }) {
     if (config == null || !config.isUsable) {
       return null;
@@ -32,15 +34,22 @@ abstract final class PanelResolverFactory {
       probe: probe,
       logger: logger,
       timeout: health.timeout,
+      // The published thresholds must reach the state machine; leaving them at
+      // the constants would make the config appear effective when it is not.
+      failureThreshold: health.effectiveFailureThreshold,
+      recoveryThreshold: health.effectiveRecoveryThreshold,
     );
     return ConfigEndpointResolver(
       endpoints: config.sortedEndpoints(),
       clusterId: config.clusterId ?? '',
       checker: checker,
       logger: logger,
+      transportPolicy: transportPolicy,
       probeInterval: health.enabled
           ? clampedProbeInterval(health.intervalSeconds)
           : Duration.zero,
+      // Health checking disabled means no start-up probe either.
+      probeOnInitialize: health.enabled,
     );
   }
 

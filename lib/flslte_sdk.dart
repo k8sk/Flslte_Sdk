@@ -50,6 +50,7 @@ export 'src/core/network/probe_verdict.dart';
 export 'src/core/network/retry_policy.dart';
 export 'src/core/network/retry_safety.dart';
 export 'src/core/network/transport_classifier.dart';
+export 'src/core/network/transport_policy.dart';
 export 'src/core/remote_config/bootstrap_config.dart';
 export 'src/core/remote_config/config_fetcher.dart';
 export 'src/core/remote_config/config_manifest.dart';

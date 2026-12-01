@@ -12,6 +12,7 @@ import '../network/api_endpoint.dart';
 import '../network/api_endpoint_resolver.dart';
 import '../network/retry_policy.dart';
 import '../network/transport_classifier.dart';
+import '../network/transport_policy.dart';
 import '../response/api_envelope.dart';
 import '../response/envelope_parser.dart';
 import 'dio_factory.dart';
@@ -43,6 +44,7 @@ class HttpClient {
     this.language,
     this.retryPolicy = const RetryPolicy(),
     this.reporter,
+    this.transportPolicy = const TransportPolicy(),
   }) : _dio = transport.dio,
        _options = transport.requestOptions,
        _ownsDio = transport.ownsDio,
@@ -72,6 +74,9 @@ class HttpClient {
   final RetryPolicy retryPolicy;
   final EndpointReporter? reporter;
 
+  /// Whether cleartext transport is allowed; production forbids it.
+  final TransportPolicy transportPolicy;
+
   /// Sends [request] and returns the decoded envelope.
   ///
   /// Throws [ApiException] when the panel reports a business failure, and the
@@ -96,45 +101,57 @@ class HttpClient {
 
   Future<Object?> _sendRaw(HttpRequest request) async {
     final safety = request.retrySafety;
-    // The endpoint that produced the final failure. Reported once, after the
-    // retries settle, so one user action cannot count as several failures and
-    // trip the circuit breaker early.
-    String? failedEndpointId;
-    FlslteException? lastError;
-    try {
-      return await retryPolicy.run(
-        (_) => _attemptOnce(
-          request,
-          onFailure: (id, error) {
-            failedEndpointId = id;
-            lastError = error;
-          },
-        ),
-        safety: safety,
-        isRetryable: (error) =>
-            error is FlslteException &&
-            TransportClassifier.isEndpointFault(error),
-      );
-    } finally {
-      final endpointId = failedEndpointId;
-      final error = lastError;
-      if (endpointId != null && error != null) {
-        reporter?.call(endpointId, error);
-      }
-    }
+    // Endpoints already tried for this request, so a retry cannot bounce back
+    // to a node that just failed.
+    final attempted = <String>{};
+    return retryPolicy.run(
+      (attempt) => _attemptOnce(
+        request,
+        attempt: attempt,
+        attempted: attempted,
+        // Report each attempt immediately: the resolver has to update the
+        // endpoint's health before the next attempt picks one, which is what
+        // makes failover happen inside a single request. Reporting per attempt
+        // is safe because a retry deliberately lands on a *different* node.
+        onFailure: (id, error) => reporter?.call(id, error),
+      ),
+      safety: safety,
+      isRetryable: (error) =>
+          error is FlslteException &&
+          TransportClassifier.isEndpointFault(error),
+    );
   }
 
   Future<Object?> _attemptOnce(
     HttpRequest request, {
+    required int attempt,
+    required Set<String> attempted,
     required void Function(String endpointId, FlslteException error) onFailure,
   }) async {
-    final endpoint = _resolver.current;
+    var endpoint = _resolver.current;
     if (endpoint == null) {
       throw NetworkException(_messages.networkUnreachable);
     }
+    // A retry should move to a node that has not failed this request yet. The
+    // resolver may not have reselected on its own (it can stay sticky), so ask
+    // it explicitly to move on before reusing the node we just failed on. A
+    // single-endpoint deployment has nothing to move to, so retrying the same
+    // node there remains allowed — that is the legacy single-baseUrl mode.
+    if (attempt > 1 &&
+        attempted.contains(endpoint.id) &&
+        _hasUntriedEndpoint(attempted)) {
+      await _resolver.forceFailover();
+      endpoint = _resolver.current;
+      if (endpoint == null) {
+        throw NetworkException(_messages.networkUnreachable);
+      }
+    }
+    final uri = _absolute(endpoint, request.path);
+    _enforceTransportPolicy(uri);
+    attempted.add(endpoint.id);
     try {
       final response = await _dio.request<dynamic>(
-        _absolute(endpoint, request.path),
+        uri,
         data: request.body,
         queryParameters: request.query,
         options: _mergedOptions(request.method),
@@ -183,18 +200,46 @@ class HttpClient {
     return endpoint.resolve(path);
   }
 
+  /// Per-request options.
+  ///
+  /// Redirects are never followed automatically: a 3xx could point at another
+  /// host, or from https back to http, and Dio would forward the
+  /// `Authorization` header along with it. Surfacing the redirect as an error
+  /// keeps the token on the origin it was authorised for.
   Options _mergedOptions(String method) {
+    final base = _options.copyWith(
+      method: method,
+      followRedirects: false,
+      receiveDataWhenStatusError: true,
+    );
     final locale = language;
     if (locale == null || locale.isEmpty) {
-      return _options.copyWith(method: method);
+      return base;
     }
-    return _options.copyWith(
-      method: method,
+    return base.copyWith(
       headers: <String, dynamic>{
-        ...?_options.headers,
+        ...?base.headers,
         HttpConstants.headerLanguage: locale,
       },
     );
+  }
+
+  /// Whether any endpoint the resolver knows is still untried for this request.
+  bool _hasUntriedEndpoint(Set<String> attempted) => _resolver.knownEndpoints
+      .any((endpoint) => !attempted.contains(endpoint.id));
+
+  /// Refuses a request that would carry the token over cleartext.
+  ///
+  /// Checked on every attempt rather than once per endpoint, so an endpoint
+  /// that was permitted at construction cannot be reached over http after a
+  /// later change, and so an absolute [request.path] cannot sidestep the check.
+  void _enforceTransportPolicy(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !transportPolicy.permitsUri(uri)) {
+      throw const TransportPolicyException(
+        'refusing to send credentials over a transport the policy forbids',
+      );
+    }
   }
 
   FlslteException _translate(DioException error) {

@@ -20,8 +20,12 @@ class EndpointSelector {
     required List<ApiEndpoint> endpoints,
     required Map<String, EndpointHealth> health,
     String? currentId,
+    Set<String> exclude = const <String>{},
   }) {
-    final ranked = _ranked(endpoints, health);
+    final ranked = _ranked(
+      endpoints.where((e) => !exclude.contains(e.id)).toList(growable: false),
+      health,
+    );
     if (ranked.isEmpty) {
       return null;
     }
