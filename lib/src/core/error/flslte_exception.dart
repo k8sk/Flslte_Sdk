@@ -46,6 +46,14 @@ class CertificateException extends FlslteException {
   const CertificateException(super.message);
 }
 
+/// The SDK declined to send a request because the transport policy forbids it.
+///
+/// Distinct from [NetworkException] on purpose: nothing left the device, so the
+/// endpoint's health is unaffected and the failure must not move failover.
+class TransportPolicyException extends FlslteException {
+  const TransportPolicyException(super.message);
+}
+
 /// Authentication is missing, invalid or expired.
 class AuthException extends FlslteException {
   const AuthException(super.message, {super.statusCode});
@@ -64,4 +72,9 @@ class EnvelopeException extends FlslteException {
 /// The active panel does not implement the requested capability.
 class UnsupportedOperationException extends FlslteException {
   const UnsupportedOperationException(super.message);
+}
+
+/// An application update could not be fetched or did not pass verification.
+class UpdateException extends FlslteException {
+  const UpdateException(super.message);
 }

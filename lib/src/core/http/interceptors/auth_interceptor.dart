@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../auth/auth_state.dart';
 import '../../auth/token_manager.dart';
 import '../../config/constants/http_constants.dart';
+import '../../network/endpoint_origin.dart';
 import 'sdk_interceptor.dart';
 
 /// Injects the access token on protected requests.
@@ -20,23 +21,23 @@ class AuthInterceptor extends Interceptor with SdkInterceptor {
     required TokenManager tokenManager,
     required AuthHeaderStyle headerStyle,
     required Set<String> publicPaths,
-    String? origin,
+    Set<EndpointOrigin>? origins,
   }) : _tokenManager = tokenManager,
        _headerStyle = headerStyle,
        _publicPaths = publicPaths,
-       _origin = origin;
+       _origins = origins;
 
   final TokenManager _tokenManager;
   final AuthHeaderStyle _headerStyle;
   final Set<String> _publicPaths;
-  final String? _origin;
+  final Set<EndpointOrigin>? _origins;
 
   @override
-  String? get origin => _origin;
+  Set<EndpointOrigin>? get origins => _origins;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (_belongs(options)) {
+    if (belongs(options)) {
       _applyToken(options);
     }
     handler.next(options);
@@ -68,13 +69,5 @@ class AuthInterceptor extends Interceptor with SdkInterceptor {
       return false;
     }
     return _publicPaths.contains(uri.path);
-  }
-
-  bool _belongs(RequestOptions options) {
-    final origin = _origin;
-    if (origin == null) {
-      return true;
-    }
-    return options.uri.toString().startsWith(origin);
   }
 }

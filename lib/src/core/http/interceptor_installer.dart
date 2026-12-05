@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../logging/sdk_logger.dart';
+import '../network/endpoint_origin.dart';
 import 'interceptors/sdk_interceptor.dart';
 
 /// The interceptors one SDK instance added to a [Dio], and the means to take
@@ -16,19 +17,21 @@ class InterceptorInstaller {
 
   /// Adds [interceptors] to [dio] and returns the handle that removes them.
   ///
-  /// SDK interceptors left on [dio] for the same [origin] are dropped first,
-  /// so initialising twice against one Dio never stacks a second set on top
-  /// of a leaked one. Sets installed for other origins are left alone because
+  /// SDK interceptors left on [dio] that share any of [origins] are dropped
+  /// first, so initialising twice against one Dio never stacks a second set on
+  /// top of a leaked one. Sets that share no origin are left alone because
   /// another SDK instance may still own them.
   static InterceptorInstaller attach(
     Dio dio,
     List<Interceptor> interceptors, {
-    required String? origin,
+    required Set<EndpointOrigin>? origins,
     required SdkLogger logger,
   }) {
     final stale = dio.interceptors
         .where(
-          (existing) => existing is SdkInterceptor && existing.origin == origin,
+          (existing) =>
+              existing is SdkInterceptor &&
+              _overlaps(existing.origins, origins),
         )
         .toList(growable: false);
     for (final sdk in stale) {
@@ -42,6 +45,17 @@ class InterceptorInstaller {
     }
     dio.interceptors.addAll(interceptors);
     return InterceptorInstaller._(dio, List<Interceptor>.of(interceptors));
+  }
+
+  /// True when two origin sets could both claim the same request.
+  ///
+  /// Anything that acts on every request (`null`) overlaps everything, so a
+  /// stale unscoped set is always replaced rather than left to double-handle.
+  static bool _overlaps(Set<EndpointOrigin>? a, Set<EndpointOrigin>? b) {
+    if (a == null || b == null) {
+      return true;
+    }
+    return a.any(b.contains);
   }
 
   /// Removes the interceptors this handle added and nothing else.

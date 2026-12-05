@@ -11,10 +11,16 @@ import '../core/http/interceptors/body_interceptor.dart';
 import '../core/http/interceptors/request_log_interceptor.dart';
 import '../core/http/proxy_adapter.dart';
 import '../core/logging/sdk_logger.dart';
+import '../core/network/api_endpoint_resolver.dart';
+import '../core/network/config_endpoint_resolver.dart';
+import '../core/network/endpoint_origin.dart';
+import '../core/network/fixed_endpoint_resolver.dart';
+import '../core/network/transport_policy.dart';
 import '../panels/panel_apis.dart';
 import '../panels/panel_context.dart';
 import '../panels/panel_profile.dart';
 import '../panels/panel_registry.dart';
+import '../panels/path_safety.dart';
 
 /// Owns every resource one `FlslteSDK` instance needs.
 ///
@@ -30,7 +36,11 @@ class SdkModules {
     required this.logger,
     required this.client,
     required InterceptorInstaller interceptors,
-  }) : _interceptors = interceptors;
+    required ApiEndpointResolver resolver,
+    required bool ownsResolver,
+  }) : _interceptors = interceptors,
+       _resolver = resolver,
+       _ownsResolver = ownsResolver;
 
   final SdkConfig config;
   final PanelProfile profile;
@@ -40,11 +50,19 @@ class SdkModules {
   final SdkLogger logger;
   final HttpClient client;
   final InterceptorInstaller _interceptors;
+  final ApiEndpointResolver _resolver;
+
+  /// `true` when the SDK built the resolver and must therefore dispose it.
+  final bool _ownsResolver;
+
+  /// The endpoint manager behind this instance.
+  ApiEndpointResolver get resolver => _resolver;
 
   /// Wires the HTTP stack, the token manager and the panel APIs.
   static Future<SdkModules> create(
     SdkConfig config, {
     ProxyAdapter proxyAdapter = const NoopProxyAdapter(),
+    ApiEndpointResolver? endpointResolver,
   }) async {
     final logger = SdkLogger(config.logConfig);
     final profile = PanelRegistry.resolveFromString(
@@ -52,6 +70,12 @@ class SdkModules {
       messages: config.messages,
     );
     final baseUrl = config.normalizedBaseUrl;
+
+    final resolver =
+        endpointResolver ??
+        FixedEndpointResolver(baseUrl: baseUrl, panelType: profile.type.value);
+    await resolver.initialize();
+    final origins = _originsOf(resolver);
 
     final tokenManager = TokenManager(
       store: _storeFor(config, logger),
@@ -69,20 +93,27 @@ class SdkModules {
 
     final interceptors = InterceptorInstaller.attach(
       transport.dio,
-      _buildInterceptors(config, profile, tokenManager, logger, baseUrl),
-      origin: _originOf(baseUrl),
+      _buildInterceptors(config, profile, tokenManager, logger, origins),
+      origins: origins,
       logger: logger,
     );
 
     final client = HttpClient(
       transport: transport,
-      baseUrl: baseUrl,
+      resolver: resolver,
       parser: profile.parser,
       messages: config.messages,
       logger: logger,
       language: config.language,
       tokenManager: tokenManager,
       authFailurePolicy: config.authFailurePolicy,
+      reporter: _reporterFor(resolver, logger),
+      // The legacy opt-in must reach the transport policy, or a host that was
+      // deliberately running against a local plaintext panel would break.
+      // `allowInsecureBaseUrl` defaults to false, so production is unaffected.
+      transportPolicy: TransportPolicy.withInsecureHttp(
+        allowed: config.httpConfig.allowInsecureBaseUrl,
+      ),
     );
     final context = PanelContext(
       client: client,
@@ -90,6 +121,7 @@ class SdkModules {
       priceFormat: profile.priceFormat,
       messages: config.messages,
       logger: logger,
+      retrySafety: buildPathSafety(profile.paths),
     );
 
     return SdkModules._(
@@ -105,6 +137,8 @@ class SdkModules {
       logger: logger,
       client: client,
       interceptors: interceptors,
+      resolver: resolver,
+      ownsResolver: endpointResolver == null,
     );
   }
 
@@ -113,7 +147,24 @@ class SdkModules {
   Future<void> dispose() async {
     _interceptors.detach();
     client.close();
+    if (_ownsResolver) {
+      await _resolver.dispose();
+    }
     await tokenManager.dispose();
+  }
+
+  /// Reports request failures to a resolver that tracks health.
+  ///
+  /// A fixed single-address resolver has nothing to fail over to, so the hook
+  /// is left unset and the check stays a cheap null test.
+  static EndpointReporter? _reporterFor(
+    ApiEndpointResolver resolver,
+    SdkLogger logger,
+  ) {
+    if (resolver is! ConfigEndpointResolver) {
+      return null;
+    }
+    return resolver.recordFailure;
   }
 
   static List<Interceptor> _buildInterceptors(
@@ -121,36 +172,52 @@ class SdkModules {
     PanelProfile profile,
     TokenManager tokenManager,
     SdkLogger logger,
-    String baseUrl,
+    Set<EndpointOrigin>? origins,
   ) {
-    final origin = _originOf(baseUrl);
     final interceptors = <Interceptor>[
       AuthInterceptor(
         tokenManager: tokenManager,
         headerStyle: profile.headerStyle,
         publicPaths: profile.paths.publicPaths,
-        origin: origin,
+        origins: origins,
       ),
       BodyInterceptor(
         httpConfig: config.httpConfig,
         logger: logger,
-        origin: origin,
+        origins: origins,
       ),
     ];
     if (config.logConfig.isEnabled) {
-      interceptors.add(RequestLogInterceptor(logger, origin: origin));
+      interceptors.add(RequestLogInterceptor(logger, origins: origins));
     }
     return interceptors;
   }
 
-  /// Scheme and authority of [baseUrl], the boundary every SDK interceptor
-  /// uses to ignore host traffic that shares the same Dio instance.
-  static String _originOf(String baseUrl) {
-    final uri = Uri.tryParse(baseUrl);
-    if (uri == null || uri.host.isEmpty) {
-      return baseUrl;
+  /// Origins every SDK interceptor is allowed to act on.
+  ///
+  /// Every endpoint the resolver declares contributes, so a token may travel to
+  /// any node of the cluster and to nowhere else. A resolver that switches to
+  /// an undeclared origin therefore gets no token there and no body decoding,
+  /// which fails louder than a silent leak.
+  ///
+  /// An empty set is returned — never `null` — when nothing is authorised. The
+  /// difference matters: `null` means "act on every request", and an empty
+  /// origin set would turn a host-owned `Dio` into one where every third-party
+  /// request loses its own `Authorization` header. Matching nothing is the
+  /// intended outcome here.
+  static Set<EndpointOrigin> _originsOf(ApiEndpointResolver resolver) {
+    final origins = <EndpointOrigin>{};
+    for (final endpoint in resolver.knownEndpoints) {
+      final origin = endpoint.origin;
+      if (origin != null) {
+        origins.add(origin);
+      }
     }
-    return '${uri.scheme}://${uri.authority}';
+    final current = resolver.current?.origin;
+    if (current != null) {
+      origins.add(current);
+    }
+    return origins;
   }
 
   static TokenStore _storeFor(SdkConfig config, SdkLogger logger) {

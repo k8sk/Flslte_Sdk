@@ -18,6 +18,8 @@ import '../core/config/error_messages.dart';
 import '../core/config/http_config.dart';
 import '../core/config/log_config.dart';
 import '../core/config/sdk_config.dart';
+import '../core/network/api_endpoint_resolver.dart';
+import '../core/network/endpoint_diagnostics.dart';
 import '../models/auth_result.dart';
 import '../models/captcha_answer.dart';
 import '../panels/panel_profile.dart';
@@ -56,6 +58,7 @@ class FlslteSDK {
     String? language,
     TokenStore? tokenStore,
     AuthFailurePolicy authFailurePolicy = AuthFailurePolicy.keepToken,
+    ApiEndpointResolver? endpointResolver,
   }) async {
     final config = SdkConfig(
       baseUrl: baseUrl,
@@ -68,7 +71,10 @@ class FlslteSDK {
       tokenStore: tokenStore,
       authFailurePolicy: authFailurePolicy,
     ).validate();
-    final modules = await SdkModules.create(config);
+    final modules = await SdkModules.create(
+      config,
+      endpointResolver: endpointResolver,
+    );
     return FlslteSDK._(modules);
   }
 
@@ -90,7 +96,17 @@ class FlslteSDK {
   PanelCapabilities get capabilities => _modules.profile.capabilities;
 
   /// Normalised base URL without a trailing slash.
+  ///
+  /// The address actually used for a request comes from the endpoint resolver;
+  /// this reports the address the instance was configured with.
   String get baseUrl => _modules.baseUrl;
+
+  /// Current state of every endpoint in the cluster.
+  ///
+  /// Safe to show in a diagnostics screen: it carries endpoint health only,
+  /// never a token or a request body.
+  Future<EndpointDiagnostics> endpointDiagnostics() =>
+      _modules.resolver.diagnostics();
 
   Stream<AuthState> get authStateStream =>
       _modules.tokenManager.authStateStream;

@@ -388,7 +388,162 @@ final sdk = await FlslteSDK.initialize(
 
 ---
 
-## 9. 检查清单
+## 9. 多地址与远程配置（阶段 1–6 新增能力）
+
+前面几节是「单地址 + 手动选面板」。如果你要的是规格书里的
+**多 API 自动故障转移 + 远程签名配置**，按本节接线。
+
+### 9.1 整体链路
+
+```
+内置 BootstrapConfig ──► RemoteConfigManager ──► panels.json（已验签）
+   (镜像根 + 公钥)            (验签/哈希/防回滚/原子提交)        │
+                                                                ▼
+                                              PanelResolverFactory.create()
+                                                                │
+                                                                ▼
+                                        FlslteSDK.initialize(endpointResolver: …)
+```
+
+关键点：**配置必须先过签名验证，才允许影响请求地址**。未验签的
+`panels.json` 拿不到 resolver，也就不可能把令牌指向新域名。
+
+### 9.2 启动时加载远程配置
+
+```dart
+const bootstrap = BootstrapConfig(
+  // 必须内置：首次启动不能靠远程 JSON 告诉客户端去哪下载 JSON。
+  mirrors: <String>[
+    'https://cfg-a.example.com/flclash',
+    'https://cfg-b.example.com/flclash',
+  ],
+  // 只放公钥；私钥永远不进入客户端。
+  publicKeys: <String, String>{
+    'config-key-1': '<base64 32-byte ed25519 public key>',
+  },
+);
+
+Future<PanelsConfig?> loadPanels(Dio dio) async {
+  final fetch = (String url) async => (await dio.get<List<int>>(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      )).data!;
+
+  final manager = RemoteConfigManager(
+    mirrors: <ConfigMirror>[
+      for (var i = 0; i < bootstrap.mirrors.length; i++)
+        ConfigMirror(id: 'mirror-$i', rootUrl: bootstrap.mirrors[i]),
+    ],
+    validator: ConfigValidator(
+      verifier: ConfigSignatureVerifier(
+        ConfigTrustStore(bootstrap.publicKeys),
+      ),
+      fetch: fetch,
+      logger: SdkLogger(logConfig),
+      schemaPolicy: ConfigSchemaPolicy(
+        maxVersion: bootstrap.maxSchemaVersion,
+        graceForExpiry: bootstrap.graceForExpiry,
+      ),
+    ),
+    store: PrefsSnapshotStore(),      // 宿主实现 ConfigSnapshotStore
+    logger: SdkLogger(logConfig),
+    fetch: fetch,
+  );
+
+  await manager.restoreCached();      // 先跑本地快照，避免白屏
+  final result = await manager.refresh();
+  if (result.outcome != RefreshOutcome.committed &&
+      result.outcome != RefreshOutcome.upToDate) {
+    // 远程不可用：沿用本地快照；首次启动则用内置安全默认值 + 重试入口。
+    if (manager.readText('panels.json') == null) {
+      return null;
+    }
+  }
+  final raw = manager.readText('panels.json');
+  return raw == null ? null : PanelsConfig.tryFromJson(jsonDecode(raw));
+}
+```
+
+### 9.3 把配置变成 resolver 并启动 SDK
+
+```dart
+final panels = await loadPanels(request.dio);
+if (panels == null || !panels.isUsable) {
+  // 不静默降级成「随便找个地址」——那会把令牌发往未授权域名。
+  return showConfigUnavailable();
+}
+
+final resolver = PanelResolverFactory.create(
+  config: panels,
+  // 真实探测：用面板确实提供的只读接口。不要假设存在 /api/health。
+  probe: (endpoint) async {
+    final sw = Stopwatch()..start();
+    try {
+      await request.dio.get<dynamic>(
+        '${endpoint.baseUrl}/api/v1/guest/comm/config',
+        options: Options(
+          responseType: ResponseType.plain,
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+      return ProbeResult.healthy(sw.elapsedMilliseconds);
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.badCertificate) {
+        return const ProbeResult.certificateRejected();
+      }
+      return ProbeResult.fault(e.type.name);
+    }
+  },
+  logger: SdkLogger(logConfig),
+);
+
+final sdk = await FlslteSDK.initialize(
+  baseUrl: panels.endpoints.first.baseUrl, // 旧入口仍需一个值
+  panelType: panels.panelType ?? 'v2board',
+  httpConfig: HttpConfig(dio: request.panelDio),
+  tokenStore: SecureTokenStore(…),
+  endpointResolver: resolver,               // 多地址模式
+);
+```
+
+### 9.4 诊断面板
+
+```dart
+final diagnostics = await sdk.endpointDiagnostics();
+// 只含端点健康，不含令牌/正文，可安全写入日志或附到反馈里。
+for (final e in diagnostics.endpoints) {
+  debugPrint('${e.id} ${e.state.name} fails=${e.consecutiveFailures}');
+}
+```
+
+### 9.5 自动更新
+
+```dart
+final updateBytes = <int>[];  // 从远程配置链路取到的 app_update.json
+final info = UpdateManager(
+  fetch: hostFetch,
+  logger: SdkLogger(logConfig),
+  // 必须实现：Android 校验 APK 签名证书，Windows 校验 Authenticode。
+  verifier: ClashPackageVerifier(),
+).parseUpdateDocument(updateBytes);
+
+final decision = UpdateChecker().evaluate(
+  installed: AppVersion.tryParse(await hostAppVersion()),
+  info: info,
+);
+if (decision.isForced) {
+  // 低于 minimum_supported_version 或发布者置 force_update
+  blockUiUntilUpdated();
+}
+```
+
+> **默认验证器拒绝一切。** 不注入 `PackageVerifier` 时
+> `DownloadManager` 会抛 `UpdateException`——这是刻意的：
+> `app_update.json` 里的 SHA-256 与安装包同源，不能代替安装包签名验证。
+
+---
+
+## 10. 检查清单
 
 - [ ] `HttpConfig(dio: ...)` 传入走代理的 Dio，**不是** SDK 自建
 - [ ] **生产环境注入 keystore `TokenStore`**，`sdk.tokenSecurity != TokenSecurity.plaintext`
@@ -399,3 +554,6 @@ final sdk = await FlslteSDK.initialize(
 - [ ] 错误处理按异常类型，不按 HTTP 状态码
 - [ ] `sdk.dispose()` 注册到 `ref.onDispose`
 - [ ] 清理数据时一并清除面板地址与 token
+- [ ] 用远程配置时：`panels.json` 必须经 `RemoteConfigManager` 验签后才交给 `PanelResolverFactory`
+- [ ] 不注入 `PackageVerifier` 就调用 `UpdateManager.download` 会失败——这是预期行为
+- [ ] 预发/生产的 `BootstrapConfig` 公钥与镜像列表匹配，私钥不入库

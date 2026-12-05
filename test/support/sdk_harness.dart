@@ -15,6 +15,7 @@ Future<FlslteSDK> createTestSdk({
   SdkErrorMessages messages = const SdkErrorMessages(),
   String? language,
   AuthFailurePolicy authFailurePolicy = AuthFailurePolicy.keepToken,
+  ApiEndpointResolver? endpointResolver,
 }) async {
   final dio = Dio()
     ..httpClientAdapter = adapter
@@ -28,6 +29,7 @@ Future<FlslteSDK> createTestSdk({
     tokenStore: tokenStore ?? MemoryTokenStore(),
     storageMode: TokenStorageMode.memory,
     authFailurePolicy: authFailurePolicy,
+    endpointResolver: endpointResolver,
   );
 }
 
