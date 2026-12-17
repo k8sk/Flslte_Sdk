@@ -142,6 +142,10 @@ class ConfigEndpointResolver implements ApiEndpointResolver {
   /// The [error] is classified so a 4xx leaves the node's health alone while a
   /// transport fault or 5xx counts against it, matching how a probe would move
   /// the same endpoint. Called by the HTTP layer once it is wired in.
+  @override
+  void reportFailure(String endpointId, FlslteException error) =>
+      recordFailure(endpointId, error);
+
   void recordFailure(String endpointId, FlslteException error) {
     final verdict = TransportClassifier.classify(error);
     if (verdict == ProbeVerdict.neutral) {

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../config/constants/remote_config_keys.dart';
 import 'jcs.dart';
 
 /// One file described by an `index.json` manifest.
@@ -22,15 +23,15 @@ class ManifestFile {
     if (raw is! Map) {
       return null;
     }
-    final version = raw['version'];
-    final sha256 = raw['sha256'];
+    final version = raw[RemoteConfigKeys.fileVersion];
+    final sha256 = raw[RemoteConfigKeys.sha256];
     if (version is! int || sha256 is! String) {
       return null;
     }
     return ManifestFile(
       version: version,
       sha256: sha256.toLowerCase(),
-      required: raw['required'] == true,
+      required: raw[RemoteConfigKeys.required] == true,
     );
   }
 }
@@ -53,9 +54,9 @@ class ManifestSignature {
     if (raw is! Map) {
       return null;
     }
-    final algorithm = raw['algorithm'];
-    final keyId = raw['key_id'];
-    final value = raw['value'];
+    final algorithm = raw[RemoteConfigKeys.algorithm];
+    final keyId = raw[RemoteConfigKeys.keyId];
+    final value = raw[RemoteConfigKeys.signatureValue];
     if (algorithm is! String || keyId is! String || value is! String) {
       return null;
     }
@@ -78,12 +79,15 @@ class ConfigManifest {
   final ManifestSignature? signature;
 
   /// `schema_version` the manifest was written against.
-  int get schemaVersion => _int('schema_version', 0);
+  int get schemaVersion => _int(RemoteConfigKeys.schemaVersion, 0);
 
-  String? get releaseId => _string('release_id');
+  String? get releaseId => _string(RemoteConfigKeys.releaseId);
 
-  DateTime? get publishedAt => _date('published_at');
-  DateTime? get expiresAt => _date('expires_at');
+  DateTime? get publishedAt => _date(RemoteConfigKeys.publishedAt);
+  DateTime? get expiresAt => _date(RemoteConfigKeys.expiresAt);
+
+  /// The manifest JSON, including its signature, for an atomic local snapshot.
+  Map<String, dynamic> toJson() => Map<String, dynamic>.unmodifiable(_raw);
 
   /// Canonical bytes the signature must cover: the document minus `signature`.
   List<int> get signedBytes => Jcs.canonicalBytes(_withoutSignature());
@@ -99,32 +103,33 @@ class ConfigManifest {
     if (decoded is! Map<String, dynamic>) {
       return null;
     }
-    final generation = decoded['generation'];
-    if (generation is! int) {
+    final generation = decoded[RemoteConfigKeys.generation];
+    if (generation is! int || generation < 1) {
       return null;
     }
-    final rawFiles = decoded['files'];
+    final rawFiles = decoded[RemoteConfigKeys.files];
+    if (rawFiles is! Map || rawFiles.isEmpty) {
+      return null;
+    }
     final files = <String, ManifestFile>{};
-    if (rawFiles is Map) {
-      for (final entry in rawFiles.entries) {
-        final parsed = ManifestFile.tryParse(entry.value);
-        if (parsed == null) {
-          return null;
-        }
-        files[entry.key.toString()] = parsed;
+    for (final entry in rawFiles.entries) {
+      final parsed = ManifestFile.tryParse(entry.value);
+      if (parsed == null) {
+        return null;
       }
+      files[entry.key.toString()] = parsed;
     }
     return ConfigManifest._(
       decoded,
       generation,
       files,
-      ManifestSignature.tryParse(decoded['signature']),
+      ManifestSignature.tryParse(decoded[RemoteConfigKeys.signature]),
     );
   }
 
   Map<String, dynamic> _withoutSignature() {
     final copy = Map<String, dynamic>.of(_raw);
-    copy.remove('signature');
+    copy.remove(RemoteConfigKeys.signature);
     return copy;
   }
 

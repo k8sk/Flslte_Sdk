@@ -1,3 +1,4 @@
+import '../config/constants/remote_config_keys.dart';
 import '../network/api_endpoint.dart';
 
 /// One mirror root, e.g. `https://cfg-a.example/config`.
@@ -14,7 +15,7 @@ class ConfigMirror {
   final String rootUrl;
   final ApiEndpoint? endpoint;
 
-  String indexUrl() => '$rootUrl/index.json';
+  String indexUrl() => '$rootUrl/${RemoteConfigKeys.manifestFile}';
 
   String fileUrl(String name) => '$rootUrl/$name';
 

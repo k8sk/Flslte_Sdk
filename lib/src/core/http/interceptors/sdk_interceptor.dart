@@ -15,6 +15,9 @@ mixin SdkInterceptor on Interceptor {
   /// address, and each must be authorised individually.
   Set<EndpointOrigin>? get origins;
 
+  /// Supplies an allowlist that changes with a verified endpoint snapshot.
+  Set<EndpointOrigin>? Function()? get originsProvider => null;
+
   /// The origins as their string form, for the installer's bookkeeping.
   String? get origin => origins?.map((e) => e.toString()).toSet().join(',');
 
@@ -23,7 +26,7 @@ mixin SdkInterceptor on Interceptor {
   /// Compares the parsed scheme, host and port. A prefix test would accept
   /// `panel.example.evil.com` for `panel.example`, which is how a token leaks.
   bool belongs(RequestOptions options) {
-    final allowed = origins;
+    final allowed = originsProvider?.call() ?? origins;
     if (allowed == null) {
       return true;
     }

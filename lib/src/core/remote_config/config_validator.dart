@@ -64,6 +64,30 @@ class ConfigValidator {
   final SdkLogger _logger;
   final ConfigSchemaPolicy schemaPolicy;
 
+  /// Revalidates a locally stored snapshot before it can authorize endpoints.
+  Future<VerifiedSnapshot?> validateCached({
+    required VerifiedSnapshot snapshot,
+    required int acceptedGeneration,
+    required DateTime now,
+  }) async {
+    if (snapshot.generation != acceptedGeneration ||
+        !await _verifier.verify(snapshot.manifest) ||
+        !schemaPolicy.accepts(snapshot.manifest.schemaVersion) ||
+        _expiryIssue(snapshot.manifest, now) != null) {
+      return null;
+    }
+    for (final entry in snapshot.manifest.files.entries) {
+      final bytes = snapshot.files[entry.key];
+      if (bytes == null && !entry.value.required) {
+        continue;
+      }
+      if (bytes == null || sha256Hex(bytes) != entry.value.sha256) {
+        return null;
+      }
+    }
+    return snapshot;
+  }
+
   /// Validates [manifest] taken from [mirrorId].
   ///
   /// [acceptedGeneration] is the highest generation already committed, or 0.

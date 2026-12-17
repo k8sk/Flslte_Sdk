@@ -20,6 +20,7 @@ class BodyInterceptor extends Interceptor with SdkInterceptor {
     required this.httpConfig,
     required this.logger,
     this.origins,
+    this.originsProvider,
   });
 
   final HttpConfig httpConfig;
@@ -27,6 +28,9 @@ class BodyInterceptor extends Interceptor with SdkInterceptor {
 
   @override
   final Set<EndpointOrigin>? origins;
+
+  @override
+  final Set<EndpointOrigin>? Function()? originsProvider;
 
   @override
   void onResponse(

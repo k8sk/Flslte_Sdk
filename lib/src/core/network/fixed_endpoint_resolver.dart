@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../error/flslte_exception.dart';
 import 'api_endpoint.dart';
 import 'api_endpoint_resolver.dart';
 import 'endpoint_diagnostics.dart';
@@ -40,6 +41,9 @@ class FixedEndpointResolver implements ApiEndpointResolver {
 
   @override
   Future<void> forceFailover() async {}
+
+  @override
+  void reportFailure(String endpointId, FlslteException error) {}
 
   @override
   Future<EndpointDiagnostics> diagnostics() async => EndpointDiagnostics(

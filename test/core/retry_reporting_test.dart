@@ -26,6 +26,8 @@ class _Node implements ApiEndpointResolver {
   @override
   Future<void> forceFailover() async {}
   @override
+  void reportFailure(String endpointId, FlslteException error) {}
+  @override
   Future<EndpointDiagnostics> diagnostics() async => EndpointDiagnostics(
     clusterId: 'c',
     currentId: _current.id,
@@ -208,6 +210,8 @@ class _MovingResolver implements ApiEndpointResolver {
   Future<void> refreshHealth() async {}
   @override
   Future<void> forceFailover() async {}
+  @override
+  void reportFailure(String endpointId, FlslteException error) {}
   @override
   Future<EndpointDiagnostics> diagnostics() async => EndpointDiagnostics(
     clusterId: 'c',

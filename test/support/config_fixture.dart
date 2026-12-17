@@ -49,13 +49,14 @@ class SigningFixture {
 Map<String, dynamic> manifestBody({
   required int generation,
   required Map<String, List<int>> files,
+  String? releaseId,
   int schemaVersion = 1,
   String? expiresAt,
   bool required = true,
 }) => <String, dynamic>{
   'schema_version': schemaVersion,
   'generation': generation,
-  'release_id': 'test-$generation',
+  'release_id': releaseId ?? 'test-$generation',
   'published_at': '2026-01-01T00:00:00Z',
   'expires_at': ?expiresAt,
   'files': <String, dynamic>{

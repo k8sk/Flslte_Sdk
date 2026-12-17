@@ -39,11 +39,7 @@ void main() {
       expect(manifest, isNotNull);
       expect(
         manifest!.files.keys,
-        containsAll(<String>[
-          'panels.json',
-          'app_update.json',
-          'support.json',
-        ]),
+        containsAll(<String>['panels.json', 'app_update.json', 'support.json']),
         reason: 'an app-defined document needs no entry in the SDK',
       );
     });
@@ -75,7 +71,8 @@ void main() {
         expect(
           manifest.files['support.json']!.required,
           isFalse,
-          reason: 'a feature document may be optional while the core one is not',
+          reason:
+              'a feature document may be optional while the core one is not',
         );
       },
     );
@@ -109,17 +106,24 @@ void main() {
       );
     });
 
-    test('a disabled or cleartext endpoint is recorded rather than dropped', () {
-      final config = PanelsConfig.tryFromJson({
-        'endpoints': [
-          {'id': 'off', 'base_url': 'https://a.example.com', 'enabled': false},
-          {'id': 'clear', 'base_url': 'http://b.example.com'},
-        ],
-      });
+    test(
+      'a disabled or cleartext endpoint is recorded rather than dropped',
+      () {
+        final config = PanelsConfig.tryFromJson({
+          'endpoints': [
+            {
+              'id': 'off',
+              'base_url': 'https://a.example.com',
+              'enabled': false,
+            },
+            {'id': 'clear', 'base_url': 'http://b.example.com'},
+          ],
+        });
 
-      expect(config!.endpoints, isEmpty);
-      expect(config.rejected['off'], 'disabled');
-      expect(config.rejected['clear'], 'cleartext http is not permitted');
-    });
+        expect(config!.endpoints, isEmpty);
+        expect(config.rejected['off'], 'disabled');
+        expect(config.rejected['clear'], 'cleartext http is not permitted');
+      },
+    );
   });
 }

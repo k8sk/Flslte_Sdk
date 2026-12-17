@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../config/constants/remote_config_keys.dart';
 import 'config_manifest.dart';
 
 /// A manifest + the bytes of every file it names, before or after commit.
@@ -26,10 +27,12 @@ class SnapshotCodec {
   const SnapshotCodec();
 
   String encode(VerifiedSnapshot snapshot) => jsonEncode(<String, dynamic>{
-    'generation': snapshot.generation,
-    'release_id': snapshot.manifest.releaseId,
-    'published_at': snapshot.manifest.publishedAt?.toIso8601String(),
-    'files': <String, dynamic>{
+    RemoteConfigKeys.generation: snapshot.generation,
+    RemoteConfigKeys.manifest: snapshot.manifest.toJson(),
+    RemoteConfigKeys.releaseId: snapshot.manifest.releaseId,
+    RemoteConfigKeys.publishedAt: snapshot.manifest.publishedAt
+        ?.toIso8601String(),
+    RemoteConfigKeys.files: <String, dynamic>{
       for (final entry in snapshot.files.entries)
         entry.key: base64Encode(entry.value),
     },
@@ -42,7 +45,7 @@ class SnapshotCodec {
       if (decoded is! Map) {
         return null;
       }
-      final raw = decoded['files'];
+      final raw = decoded[RemoteConfigKeys.files];
       if (raw is! Map) {
         return null;
       }
@@ -50,6 +53,34 @@ class SnapshotCodec {
         for (final entry in raw.entries)
           entry.key.toString(): base64Decode(entry.value as String),
       };
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Decodes the manifest and files stored in one snapshot value.
+  VerifiedSnapshot? decodeSnapshot(String source) {
+    try {
+      final decoded = jsonDecode(source);
+      if (decoded is! Map || decoded[RemoteConfigKeys.manifest] is! Map) {
+        return null;
+      }
+      final manifest = ConfigManifest.tryParse(
+        utf8.encode(jsonEncode(decoded[RemoteConfigKeys.manifest])),
+      );
+      final generation = decoded[RemoteConfigKeys.generation];
+      final files = decodeFiles(source);
+      if (manifest == null ||
+          generation is! int ||
+          generation != manifest.generation ||
+          files == null) {
+        return null;
+      }
+      return VerifiedSnapshot(
+        manifest: manifest,
+        files: files,
+        generation: generation,
+      );
     } on FormatException {
       return null;
     }
@@ -59,8 +90,8 @@ class SnapshotCodec {
   int? decodeGeneration(String source) {
     try {
       final decoded = jsonDecode(source);
-      return decoded is Map && decoded['generation'] is int
-          ? decoded['generation'] as int
+      return decoded is Map && decoded[RemoteConfigKeys.generation] is int
+          ? decoded[RemoteConfigKeys.generation] as int
           : null;
     } on FormatException {
       return null;
@@ -77,6 +108,9 @@ abstract interface class ConfigSnapshotStore {
 
   /// Files of the last committed snapshot, or `null`.
   Future<Map<String, List<int>>?> readCommitted();
+
+  /// Encoded manifest and files for signature verification, or `null`.
+  Future<String?> readEncodedSnapshot();
 
   /// Stores [encodedSnapshot] and records [generation] as accepted.
   Future<void> commit(String encodedSnapshot, int generation);
@@ -100,6 +134,9 @@ class MemorySnapshotStore implements ConfigSnapshotStore {
         ? null
         : const SnapshotCodec().decodeFiles(committed);
   }
+
+  @override
+  Future<String?> readEncodedSnapshot() async => _committed;
 
   /// Writes to the staging slot first, then promotes, mimicking an atomic
   /// rename so a mid-write failure leaves the previous snapshot intact.

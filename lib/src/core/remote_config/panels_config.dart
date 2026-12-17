@@ -1,3 +1,4 @@
+import '../config/constants/remote_config_keys.dart';
 import '../network/api_endpoint.dart';
 import '../network/transport_policy.dart';
 import '../utils/json_read.dart';
@@ -21,16 +22,19 @@ class PanelEndpointConfig {
     if (map == null) {
       return null;
     }
-    final id = JsonRead.textOrNull(map['id']);
-    final baseUrl = JsonRead.textOrNull(map['base_url']);
+    final id = JsonRead.textOrNull(map[RemoteConfigKeys.endpointId]);
+    final baseUrl = JsonRead.textOrNull(map[RemoteConfigKeys.endpointBaseUrl]);
     if (id == null || id.isEmpty || baseUrl == null || baseUrl.isEmpty) {
       return null;
     }
     return PanelEndpointConfig(
       id: id,
       baseUrl: baseUrl,
-      priority: JsonRead.integer(map['priority'], fallback: 1),
-      enabled: JsonRead.boolean(map['enabled'], fallback: true),
+      priority: JsonRead.integer(
+        map[RemoteConfigKeys.endpointPriority],
+        fallback: 1,
+      ),
+      enabled: JsonRead.boolean(map[RemoteConfigKeys.enabled], fallback: true),
     );
   }
 }
@@ -55,12 +59,21 @@ class PanelHealthConfig {
       return const PanelHealthConfig();
     }
     return PanelHealthConfig(
-      enabled: JsonRead.boolean(map['enabled'], fallback: true),
-      intervalSeconds: JsonRead.integer(map['interval_seconds'], fallback: 300),
-      timeoutMs: JsonRead.integer(map['timeout_ms'], fallback: 5000),
-      failureThreshold: JsonRead.integer(map['failure_threshold'], fallback: 3),
+      enabled: JsonRead.boolean(map[RemoteConfigKeys.enabled], fallback: true),
+      intervalSeconds: JsonRead.integer(
+        map[RemoteConfigKeys.intervalSeconds],
+        fallback: 300,
+      ),
+      timeoutMs: JsonRead.integer(
+        map[RemoteConfigKeys.timeoutMs],
+        fallback: 5000,
+      ),
+      failureThreshold: JsonRead.integer(
+        map[RemoteConfigKeys.failureThreshold],
+        fallback: 3,
+      ),
       recoveryThreshold: JsonRead.integer(
-        map['recovery_threshold'],
+        map[RemoteConfigKeys.recoveryThreshold],
         fallback: 2,
       ),
     );
@@ -127,15 +140,17 @@ class PanelsConfig {
     if (map == null) {
       return null;
     }
-    final clusterId = JsonRead.textOrNull(map['cluster_id']);
-    final panelType = JsonRead.textOrNull(map['panel_type']);
-    final health = PanelHealthConfig.fromJson(map['health_check']);
+    final clusterId = JsonRead.textOrNull(map[RemoteConfigKeys.clusterId]);
+    final panelType = JsonRead.textOrNull(map[RemoteConfigKeys.panelType]);
+    final health = PanelHealthConfig.fromJson(
+      map[RemoteConfigKeys.healthCheck],
+    );
 
     final rejected = <String, String>{};
     final endpoints = <ApiEndpoint>[];
     final seenIds = <String>{};
 
-    final rawEndpoints = map['endpoints'];
+    final rawEndpoints = map[RemoteConfigKeys.endpoints];
     if (rawEndpoints is! List) {
       return null;
     }

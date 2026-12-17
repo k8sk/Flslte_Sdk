@@ -5,3 +5,5 @@ pubspec.lock
 *.iml
 .idea/
 .DS_Store
+# Widget Preview related
+.widget_preview/

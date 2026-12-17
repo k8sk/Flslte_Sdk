@@ -218,7 +218,7 @@ void main() {
         () => ConfigTrustStore(<String, String>{
           'bad': base64Encode(<int>[1, 2, 3]),
         }),
-        throwsA(isA<ArgumentError>()),
+        throwsA(isA<ConfigException>()),
       );
     });
 

@@ -15,6 +15,27 @@ import 'panels_config.dart';
 /// path its panel actually serves. When health checking is disabled the
 /// resolver still selects by priority, it simply never probes.
 abstract final class PanelResolverFactory {
+  /// Builds a resolver for built-in endpoints using the same health policy.
+  static ApiEndpointResolver? createFromEndpoints({
+    required List<ApiEndpoint> endpoints,
+    required String clusterId,
+    required HealthProbe probe,
+    required SdkLogger logger,
+    TransportPolicy transportPolicy = const TransportPolicy(),
+  }) {
+    if (endpoints.isEmpty) {
+      return null;
+    }
+    final checker = EndpointHealthChecker(probe: probe, logger: logger);
+    return ConfigEndpointResolver(
+      endpoints: endpoints,
+      clusterId: clusterId,
+      checker: checker,
+      logger: logger,
+      transportPolicy: transportPolicy,
+    );
+  }
+
   /// Returns a resolver, or `null` when [config] has no usable endpoint.
   ///
   /// Returning `null` rather than an empty resolver keeps the caller's

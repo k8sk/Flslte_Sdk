@@ -4,4 +4,5 @@ abstract final class StorageKeys {
   static const String panelType = 'flslte.panel_type';
   static const String baseUrl = 'flslte.base_url';
   static const String language = 'flslte.language';
+  static const String remoteConfigSnapshot = 'flslte.remote_config.snapshot';
 }

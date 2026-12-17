@@ -113,7 +113,14 @@ class HttpClient {
         // endpoint's health before the next attempt picks one, which is what
         // makes failover happen inside a single request. Reporting per attempt
         // is safe because a retry deliberately lands on a *different* node.
-        onFailure: (id, error) => reporter?.call(id, error),
+        onFailure: (id, error) {
+          final report = reporter;
+          if (report == null) {
+            _resolver.reportFailure(id, error);
+          } else {
+            report(id, error);
+          }
+        },
       ),
       safety: safety,
       isRetryable: (error) =>

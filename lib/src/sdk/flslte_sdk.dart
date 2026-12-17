@@ -20,6 +20,8 @@ import '../core/config/log_config.dart';
 import '../core/config/sdk_config.dart';
 import '../core/network/api_endpoint_resolver.dart';
 import '../core/network/endpoint_diagnostics.dart';
+import '../core/remote_config/remote_config_source.dart';
+import '../core/remote_config/remote_config_source_state.dart';
 import '../models/auth_result.dart';
 import '../models/captcha_answer.dart';
 import '../panels/panel_profile.dart';
@@ -33,21 +35,10 @@ import 'sdk_modules.dart';
 class FlslteSDK {
   FlslteSDK._(this._modules);
 
-  /// Builds and configures an SDK instance.
-  ///
-  /// Throws `ConfigException` for an empty `baseUrl`, an unsupported
-  /// `panelType`, or a plaintext base URL without opting in; only `xboard` and
-  /// `v2board` are accepted.
-  ///
-  /// Supply [tokenStore] to control where the access token is persisted. Without
-  /// it the SDK falls back to plaintext storage, which is unsuitable for
-  /// production.
-  /// Supply [messages] to override the built-in texts. Without it the SDK picks
-  /// a built-in set from [language]: English for any non-Chinese tag, Chinese
-  /// otherwise, matching the default panel language.
-  /// [authFailurePolicy] decides what happens to the stored token when the
-  /// panel rejects it with `401`/`403`; the default keeps the token and leaves
-  /// the logout decision to the host.
+  /// Creates an SDK for `xboard` or `v2board`.
+  /// Throws [ConfigException] for invalid panel or transport settings.
+  /// [tokenStore], [messages], and [authFailurePolicy] override their defaults.
+  /// The SDK owns and disposes [remoteConfigSource], when supplied.
   static Future<FlslteSDK> initialize({
     required String baseUrl,
     required String panelType,
@@ -59,6 +50,7 @@ class FlslteSDK {
     TokenStore? tokenStore,
     AuthFailurePolicy authFailurePolicy = AuthFailurePolicy.keepToken,
     ApiEndpointResolver? endpointResolver,
+    RemoteConfigSource? remoteConfigSource,
   }) async {
     final config = SdkConfig(
       baseUrl: baseUrl,
@@ -74,6 +66,7 @@ class FlslteSDK {
     final modules = await SdkModules.create(
       config,
       endpointResolver: endpointResolver,
+      remoteConfigSource: remoteConfigSource,
     );
     return FlslteSDK._(modules);
   }
@@ -107,6 +100,10 @@ class FlslteSDK {
   /// never a token or a request body.
   Future<EndpointDiagnostics> endpointDiagnostics() =>
       _modules.resolver.diagnostics();
+
+  /// Refreshes the signed remote endpoint configuration when one was supplied.
+  Future<RemoteConfigRefreshState> refreshRemoteConfig() =>
+      _modules.refreshRemoteConfig();
 
   Stream<AuthState> get authStateStream =>
       _modules.tokenManager.authStateStream;

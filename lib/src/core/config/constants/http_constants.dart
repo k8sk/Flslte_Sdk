@@ -5,6 +5,9 @@ abstract final class HttpConstants {
   static const Duration receiveTimeout = Duration(seconds: 30);
   static const Duration sendTimeout = Duration(seconds: 30);
 
+  /// Per-request limit for remote configuration downloads.
+  static const Duration configFetchTimeout = Duration(seconds: 8);
+
   static const int defaultProxyPort = 1080;
   static const String schemeSocks5 = 'socks5://';
   static const String schemeHttp = 'http://';

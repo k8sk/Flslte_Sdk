@@ -13,12 +13,19 @@ import 'sdk_interceptor.dart';
 /// With [origin] set the interceptor ignores requests outside the panel origin,
 /// so a host-owned Dio does not log the host's own traffic through the SDK.
 class RequestLogInterceptor extends Interceptor with SdkInterceptor {
-  const RequestLogInterceptor(this._logger, {this.origins});
+  const RequestLogInterceptor(
+    this._logger, {
+    this.origins,
+    this.originsProvider,
+  });
 
   final SdkLogger _logger;
 
   @override
   final Set<EndpointOrigin>? origins;
+
+  @override
+  final Set<EndpointOrigin>? Function()? originsProvider;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {

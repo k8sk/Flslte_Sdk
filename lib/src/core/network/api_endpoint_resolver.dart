@@ -1,3 +1,4 @@
+import '../error/flslte_exception.dart';
 import 'api_endpoint.dart';
 import 'endpoint_diagnostics.dart';
 
@@ -33,6 +34,9 @@ abstract interface class ApiEndpointResolver {
 
   /// Snapshot of every endpoint's state.
   Future<EndpointDiagnostics> diagnostics();
+
+  /// Reports a request-level failure for the endpoint that failed.
+  void reportFailure(String endpointId, FlslteException error) {}
 
   /// Stops timers and closes [currentStream].
   Future<void> dispose();

@@ -22,18 +22,24 @@ class AuthInterceptor extends Interceptor with SdkInterceptor {
     required AuthHeaderStyle headerStyle,
     required Set<String> publicPaths,
     Set<EndpointOrigin>? origins,
+    Set<EndpointOrigin>? Function()? originsProvider,
   }) : _tokenManager = tokenManager,
        _headerStyle = headerStyle,
        _publicPaths = publicPaths,
-       _origins = origins;
+       _origins = origins,
+       _originsProvider = originsProvider;
 
   final TokenManager _tokenManager;
   final AuthHeaderStyle _headerStyle;
   final Set<String> _publicPaths;
   final Set<EndpointOrigin>? _origins;
+  final Set<EndpointOrigin>? Function()? _originsProvider;
 
   @override
-  Set<EndpointOrigin>? get origins => _origins;
+  Set<EndpointOrigin>? get origins => _originsProvider?.call() ?? _origins;
+
+  @override
+  Set<EndpointOrigin>? Function()? get originsProvider => _originsProvider;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {

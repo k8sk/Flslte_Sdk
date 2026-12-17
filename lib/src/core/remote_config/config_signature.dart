@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:cryptography/cryptography.dart';
 
+import '../error/flslte_exception.dart';
 import 'config_manifest.dart';
 
 /// Public keys trusted to sign remote configuration, keyed by `key_id`.
@@ -28,11 +29,14 @@ class ConfigTrustStore {
   SimplePublicKey? keyFor(String keyId) => _keys[keyId];
 
   static List<int> _decodeKey(String base64, String keyId) {
-    final bytes = base64Decode(base64.trim());
+    late final List<int> bytes;
+    try {
+      bytes = base64Decode(base64.trim());
+    } on FormatException {
+      throw ConfigException('Config key $keyId is not valid base64');
+    }
     if (bytes.length != 32) {
-      throw ArgumentError(
-        'config key "$keyId" must be 32 raw bytes, got ${bytes.length}',
-      );
+      throw ConfigException('Config key $keyId must contain 32 bytes');
     }
     return bytes;
   }
