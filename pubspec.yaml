@@ -2,6 +2,13 @@ name: flslte_sdk
 description: Flutter SDK for XBoard and V2Board panels.
 version: 1.0.0
 publish_to: none
+repository: https://github.com/k8sk/Flslte_Sdk
+issue_tracker: https://github.com/k8sk/Flslte_Sdk/issues
+topics:
+  - panel
+  - v2board
+  - xboard
+  - subscription
 
 environment:
   sdk: '>=3.10.0 <4.0.0'

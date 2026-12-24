@@ -87,3 +87,9 @@ await sdk.dispose();
 | [`docs/FLCLASH_INTEGRATION.md`](docs/FLCLASH_INTEGRATION.md) | FlClash 专项接入：宿主传输层、Riverpod、登录到导入的完整流程 |
 | [`docs/STANDARDS.md`](docs/STANDARDS.md) | 工程规范：依赖方向、命名、代码规模、禁止事项 |
 | [`docs/README.md`](docs/README.md) | 按角色划分的阅读顺序 |
+
+---
+
+## 许可证
+
+[MIT](LICENSE) © 2026 shgnx7

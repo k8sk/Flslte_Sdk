@@ -97,3 +97,9 @@ await sdk.dispose();
 | [`docs/FLCLASH_INTEGRATION.md`](docs/FLCLASH_INTEGRATION.md) | FlClash-specific wiring: host transport, Riverpod, login-to-import flow |
 | [`docs/STANDARDS.md`](docs/STANDARDS.md) | Engineering rules: dependency direction, naming, size limits, forbidden patterns |
 | [`docs/README.md`](docs/README.md) | Reading order by role |
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 shgnx7
