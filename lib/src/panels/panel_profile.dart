@@ -65,8 +65,8 @@ class PanelCapabilities {
   /// `/user/getActiveSession` is implemented.
   final bool exposesSessionList;
 
-  /// `false` on both panels: the gift-card endpoints exist upstream but the
-  /// SDK does not wrap them, so a host must not expose gift-card UI.
+  /// Gift-card redemption through `UserApi.redeemGiftCard`. Both panels
+  /// expose one endpoint, under different paths and body fields.
   final bool supportsGiftCard;
 
   /// Fixed page size, or `null` when the client may choose.

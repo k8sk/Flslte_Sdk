@@ -42,7 +42,7 @@ abstract final class XboardProfile {
     supportsNewPeriod: false,
     exposesOnlineDevices: false,
     exposesSessionList: true,
-    supportsGiftCard: false,
+    supportsGiftCard: true,
     noticePageSize: 5,
   );
 

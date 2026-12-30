@@ -63,6 +63,20 @@ class PanelContext {
     }
   }
 
+  /// POST whose success payload must be the boolean `true`.
+  ///
+  /// Both panels answer gift-card redemption with `{data: true}` and can answer
+  /// HTTP 200 with `{data: false, message}`; treating any envelope carrying a
+  /// `data` key as success would report a rejected code as redeemed.
+  Future<void> postTrue(String path, {Object? body}) async {
+    final envelope = await client.send(
+      HttpRequest.post(path, body: body, retrySafety: _safetyOf(path)),
+    );
+    if (!envelope.isSuccess || envelope.data != true) {
+      throw ApiException(envelope.message ?? messages.requestFailed);
+    }
+  }
+
   RetrySafety _safetyOf(String path) =>
       retrySafety[path] ?? safetyOfPath(paths, path);
 

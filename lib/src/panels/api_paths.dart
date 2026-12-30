@@ -37,6 +37,9 @@ abstract interface class ApiPaths {
 
   String get couponCheck;
 
+  /// Gift-card redemption. Both panels expose one; the body field differs.
+  String get giftCardRedeem;
+
   String get inviteFetch;
   String get inviteSave;
   String get inviteDetails;

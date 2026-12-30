@@ -104,6 +104,14 @@ class XboardUserApi implements UserApi {
   }
 
   @override
+  Future<void> redeemGiftCard({required String code}) async {
+    await _context.postTrue(
+      _context.paths.giftCardRedeem,
+      body: <String, dynamic>{RequestKey.code: code.trim()},
+    );
+  }
+
+  @override
   Future<void> unbindTelegram() async {
     throw UnsupportedOperationException(_context.messages.unsupportedOperation);
   }

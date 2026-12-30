@@ -39,6 +39,15 @@ abstract interface class UserApi {
   /// Moves commission balance into the wallet. [amountCents] is required.
   Future<void> transferCommissionToBalance({required int amountCents});
 
+  /// Redeems a gift-card code against the signed-in account.
+  ///
+  /// Both panels answer `{data: true}` on success and can answer HTTP 200 with
+  /// `{data: false, message}` for an invalid, expired or already-used code;
+  /// such a reply throws `ApiException` with the panel's message rather than
+  /// reporting success. The endpoint changes account state, so it is never
+  /// retried.
+  Future<void> redeemGiftCard({required String code});
+
   /// V2Board only. Throws `UnsupportedOperationException` on XBoard.
   Future<void> unbindTelegram();
 }

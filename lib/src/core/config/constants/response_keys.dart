@@ -80,6 +80,10 @@ abstract final class RequestKey {
   static const String stripeToken = 'token';
 
   static const String code = 'code';
+
+  /// V2Board's older gift-card field. XBoard sends the same value as [code].
+  static const String giftCard = 'giftcard';
+
   static const String current = 'current';
   static const String pageSize = 'page_size';
 

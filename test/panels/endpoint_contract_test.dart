@@ -59,6 +59,7 @@ Set<String> _pathsOf(ApiPaths paths) => <String>{
   paths.orderCancel,
   paths.orderPaymentMethods,
   paths.couponCheck,
+  paths.giftCardRedeem,
   paths.inviteFetch,
   paths.inviteSave,
   paths.inviteDetails,
@@ -158,19 +159,16 @@ void main() {
       expect(routes['xboard']!, isNot(contains('/api/v1/user/unbindTelegram')));
     });
 
-    test('gift card endpoints exist upstream but are never advertised', () {
-      // The SDK does not wrap gift-card/*, so no host should build UI for it.
-      expect(XboardProfile.capabilities.supportsGiftCard, isFalse);
-      expect(V2boardProfile.capabilities.supportsGiftCard, isFalse);
+    test('gift card redemption is advertised where it is wrapped', () {
+      expect(XboardProfile.capabilities.supportsGiftCard, isTrue);
+      expect(V2boardProfile.capabilities.supportsGiftCard, isTrue);
       expect(
-        routes['xboard']!.any((path) => path.contains('gift-card')),
-        isTrue,
-        reason: 'the manifest should still record the upstream xboard routes',
+        routes['xboard']!,
+        contains(XboardProfile.paths.giftCardRedeem),
       );
       expect(
-        routes['v2board']!.any((path) => path.contains('redeemgiftcard')),
-        isTrue,
-        reason: 'the manifest should still record the upstream v2board route',
+        routes['v2board']!,
+        contains(V2boardProfile.paths.giftCardRedeem),
       );
     });
   });

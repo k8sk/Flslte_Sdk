@@ -90,6 +90,9 @@ class XboardPaths implements ApiPaths {
   String get couponCheck => '$_v1/user/coupon/check';
 
   @override
+  String get giftCardRedeem => '$_v1/user/gift-card/redeem';
+
+  @override
   String get inviteFetch => '$_v1/user/invite/fetch';
 
   @override

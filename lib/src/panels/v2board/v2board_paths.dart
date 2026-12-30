@@ -90,6 +90,9 @@ class V2boardPaths implements ApiPaths {
   String get couponCheck => '$_v1/user/coupon/check';
 
   @override
+  String get giftCardRedeem => '$_v1/user/redeemgiftcard';
+
+  @override
   String get inviteFetch => '$_v1/user/invite/fetch';
 
   @override

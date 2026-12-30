@@ -49,6 +49,9 @@ Map<String, RetrySafety> buildPathSafety(ApiPaths paths) {
     // Coupons: validation reads only; redemption happens in order/save.
     paths.couponCheck: RetrySafety.safe,
 
+    // Gift cards: redeeming changes state, so a retry could double-redeem.
+    paths.giftCardRedeem: RetrySafety.never,
+
     // Invitations.
     paths.inviteFetch: RetrySafety.safe,
     paths.inviteSave: RetrySafety.never, // GET but mints a new code

@@ -119,6 +119,14 @@ class V2boardUserApi implements UserApi {
   }
 
   @override
+  Future<void> redeemGiftCard({required String code}) async {
+    await _context.postTrue(
+      _context.paths.giftCardRedeem,
+      body: <String, dynamic>{RequestKey.giftCard: code.trim()},
+    );
+  }
+
+  @override
   Future<void> unbindTelegram() async {
     final path = _context.paths.userUnbindTelegram;
     if (path == null) {

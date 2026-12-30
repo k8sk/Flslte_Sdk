@@ -856,7 +856,7 @@ final caps = sdk.capabilities;
 | `supportsNewPeriod` | ✗ | ✓ | 流量用尽后续期 |
 | `exposesOnlineDevices` | ✗ | ✓ | 是否显示在线设备数 |
 | `exposesSessionList` | ✓ | ✓ | 会话管理 |
-| `supportsGiftCard` | ✗ | ✗ | 礼品卡端点未封装，恒为 false |
+| `supportsGiftCard` | ✓ | ✓ | `sdk.user.redeemGiftCard(code:)`；成功仅认 `{data: true}` |
 | `noticePageSize` | `5`（固定） | `null`（可指定） | 公告分页 |
 
 调用不支持的方法会抛 `UnsupportedOperationException`。
