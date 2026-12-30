@@ -162,14 +162,8 @@ void main() {
     test('gift card redemption is advertised where it is wrapped', () {
       expect(XboardProfile.capabilities.supportsGiftCard, isTrue);
       expect(V2boardProfile.capabilities.supportsGiftCard, isTrue);
-      expect(
-        routes['xboard']!,
-        contains(XboardProfile.paths.giftCardRedeem),
-      );
-      expect(
-        routes['v2board']!,
-        contains(V2boardProfile.paths.giftCardRedeem),
-      );
+      expect(routes['xboard']!, contains(XboardProfile.paths.giftCardRedeem));
+      expect(routes['v2board']!, contains(V2boardProfile.paths.giftCardRedeem));
     });
   });
 
