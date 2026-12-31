@@ -26,6 +26,9 @@ class Order {
       paymentId: JsonRead.integerOrNull(json['payment_id']),
       couponId: JsonRead.integerOrNull(json['coupon_id']),
       balanceAmountCents: JsonRead.integerOrNull(json['balance_amount']),
+      depositAmountCents: JsonRead.integerOrNull(json['deposit_amount']),
+      arrivedAmountCents: JsonRead.integerOrNull(json['get_amount']),
+      bonusCents: JsonRead.integerOrNull(json['bounus']),
       handlingAmountCents: JsonRead.integerOrNull(json['handling_amount']),
       discountAmountCents: JsonRead.integerOrNull(json['discount_amount']),
       surplusAmountCents: JsonRead.integerOrNull(json['surplus_amount']),
@@ -51,6 +54,9 @@ class Order {
     this.paymentId,
     this.couponId,
     this.balanceAmountCents,
+    this.depositAmountCents,
+    this.arrivedAmountCents,
+    this.bonusCents,
     this.handlingAmountCents,
     this.discountAmountCents,
     this.surplusAmountCents,
@@ -73,6 +79,15 @@ class Order {
 
   /// Balance applied to this order, in cents.
   final int? balanceAmountCents;
+
+  /// Amount a top-up order asks for, in cents.
+  final int? depositAmountCents;
+
+  /// Amount a top-up order credits to the wallet, in cents.
+  final int? arrivedAmountCents;
+
+  /// Extra credit the panel adds to a top-up, in cents.
+  final int? bonusCents;
 
   /// Gateway surcharge, in cents.
   final int? handlingAmountCents;
