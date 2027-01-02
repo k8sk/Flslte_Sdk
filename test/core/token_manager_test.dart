@@ -36,10 +36,46 @@ class CountingTokenStore implements TokenStore {
   }
 }
 
+/// Throws a platform-channel style Error on the first read, then works.
+class RecoveringTokenStore implements TokenStore {
+  int reads = 0;
+
+  @override
+  TokenSecurity get security => TokenSecurity.platformKeystore;
+
+  @override
+  Future<String?> read() async {
+    reads++;
+    if (reads == 1) {
+      throw StateError('platform channel missing');
+    }
+    return 'stored';
+  }
+
+  @override
+  Future<void> write(String value) async {}
+
+  @override
+  Future<void> clear() async {}
+}
+
 SdkLogger get _logger => SdkLogger(const LogConfig());
 
 void main() {
   group('prime', () {
+    test('a failed read does not poison the next attempt', () async {
+      final store = RecoveringTokenStore();
+      final manager = TokenManager(store: store, logger: _logger);
+
+      await manager.prime();
+      expect(manager.state, AuthState.unauthenticated);
+
+      await manager.prime();
+      expect(store.reads, 2);
+      expect(await manager.read(), 'stored');
+      expect(manager.state, AuthState.authenticated);
+    });
+
     test('reads the persisted token once', () async {
       final store = CountingTokenStore(token: 'stored');
       final manager = TokenManager(store: store, logger: _logger);

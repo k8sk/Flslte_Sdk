@@ -65,7 +65,7 @@ class PanelContext {
 
   /// POST whose success payload must be the boolean `true`.
   ///
-  /// Both panels answer gift-card redemption with `{data: true}` and can answer
+  /// V2Board answers gift-card redemption with `{data: true}` and can answer
   /// HTTP 200 with `{data: false, message}`; treating any envelope carrying a
   /// `data` key as success would report a rejected code as redeemed.
   Future<void> postTrue(String path, {Object? body}) async {
@@ -73,6 +73,22 @@ class PanelContext {
       HttpRequest.post(path, body: body, retrySafety: _safetyOf(path)),
     );
     if (!envelope.isSuccess || envelope.data != true) {
+      throw ApiException(envelope.message ?? messages.requestFailed);
+    }
+  }
+
+  /// Posts a write whose success payload is a result object, not `true`.
+  ///
+  /// XBoard answers a successful gift-card redemption with the reward summary
+  /// (`{message, rewards, ...}`), so requiring `data == true` would report a
+  /// real redemption as a failure. A `false` or missing payload still fails.
+  Future<void> postAccepted(String path, {Object? body}) async {
+    final envelope = await client.send(
+      HttpRequest.post(path, body: body, retrySafety: _safetyOf(path)),
+    );
+    if (!envelope.isSuccess ||
+        envelope.data == null ||
+        envelope.data == false) {
       throw ApiException(envelope.message ?? messages.requestFailed);
     }
   }

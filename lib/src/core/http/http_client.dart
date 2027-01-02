@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 
 import '../auth/auth_failure_policy.dart';
@@ -157,16 +159,35 @@ class HttpClient {
     _enforceTransportPolicy(uri);
     attempted.add(endpoint.id);
     try {
-      final response = await _dio.request<dynamic>(
-        uri,
-        data: request.body,
-        queryParameters: request.query,
-        options: _mergedOptions(request.method),
-      );
+      final response = await _dio
+          .request<dynamic>(
+            uri,
+            data: request.body,
+            queryParameters: request.query,
+            options: _mergedOptions(request.method),
+          )
+          // Dio's receive timeout measures an idle gap, not wall-clock time,
+          // so a slow-drip body would never trip it. Cap each attempt.
+          .timeout(retryPolicy.totalBudget);
       return response.data;
+    } on TimeoutException catch (error) {
+      final mapped = RequestTimeoutException(_messages.requestTimeout);
+      _logger.warning('request exceeded its attempt budget', error);
+      onFailure(endpoint.id, mapped);
+      throw mapped;
     } on DioException catch (error) {
       final mapped = _translate(error);
       await _enforceAuthPolicy(mapped);
+      onFailure(endpoint.id, mapped);
+      throw mapped;
+    } on Object catch (error, stackTrace) {
+      // A host interceptor or adapter can throw outside dio; callers still get
+      // the unified exception hierarchy instead of a raw error.
+      if (error is FlslteException) {
+        rethrow;
+      }
+      final mapped = NetworkException(_messages.networkUnreachable);
+      _logger.error('request failed outside dio', error, stackTrace);
       onFailure(endpoint.id, mapped);
       throw mapped;
     }

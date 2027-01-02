@@ -21,7 +21,12 @@ Future<List<T>> runLimited<T>(
     }
   }
 
-  final workerCount = limit < tasks.length ? limit : tasks.length;
+  // A non-positive limit would start no worker, leave every slot null, and let
+  // a sweep interpret that as "all probes were cancelled".
+  final effectiveLimit = limit < 1 ? 1 : limit;
+  final workerCount = effectiveLimit < tasks.length
+      ? effectiveLimit
+      : tasks.length;
   await Future.wait(<Future<void>>[
     for (var i = 0; i < workerCount; i++) worker(),
   ]);

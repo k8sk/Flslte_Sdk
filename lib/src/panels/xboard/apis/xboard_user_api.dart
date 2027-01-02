@@ -105,7 +105,7 @@ class XboardUserApi implements UserApi {
 
   @override
   Future<void> redeemGiftCard({required String code}) async {
-    await _context.postTrue(
+    await _context.postAccepted(
       _context.paths.giftCardRedeem,
       body: <String, dynamic>{RequestKey.code: code.trim()},
     );

@@ -20,6 +20,27 @@ void main() {
       });
     });
 
+    test('a reward object is a successful redemption', () async {
+      final adapter = MockAdapter(<MockReply>[
+        MockReply.json(<String, dynamic>{
+          'status': 'success',
+          'message': '兑换成功！',
+          'data': <String, dynamic>{
+            'message': '兑换成功！',
+            'rewards': <String, dynamic>{'balance': 100},
+            'invite_rewards': null,
+            'template_name': '新年礼包',
+          },
+          'error': null,
+        }),
+      ]);
+      final sdk = await createAuthedTestSdk(adapter: adapter);
+
+      await sdk.user.redeemGiftCard(code: 'GIFT-3');
+
+      expect(adapter.requests.single.path, '/api/v1/user/gift-card/redeem');
+    });
+
     test('a data: false reply is a rejection, not a success', () async {
       final adapter = MockAdapter(<MockReply>[
         MockReply.json(<String, dynamic>{

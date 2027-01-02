@@ -26,7 +26,9 @@ class Order {
       paymentId: JsonRead.integerOrNull(json['payment_id']),
       couponId: JsonRead.integerOrNull(json['coupon_id']),
       balanceAmountCents: JsonRead.integerOrNull(json['balance_amount']),
-      depositAmountCents: JsonRead.integerOrNull(json['deposit_amount']),
+      depositAmountCents: JsonRead.integerOrNull(
+        json[RequestKey.depositAmount],
+      ),
       arrivedAmountCents: JsonRead.integerOrNull(json['get_amount']),
       bonusCents: JsonRead.integerOrNull(json['bounus']),
       handlingAmountCents: JsonRead.integerOrNull(json['handling_amount']),

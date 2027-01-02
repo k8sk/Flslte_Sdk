@@ -77,7 +77,13 @@ class BodyInterceptor extends Interceptor with SdkInterceptor {
     if (!httpConfig.usesDeobfuscation || marker == null || marker.isEmpty) {
       return body;
     }
-    return body.replaceAll(marker, '');
+    // The marker is a prefix a reverse proxy prepends; a payload that happens
+    // to contain the same text further in must reach the parser unchanged.
+    final trimmed = body.trimLeft();
+    if (!trimmed.startsWith(marker)) {
+      return body;
+    }
+    return trimmed.substring(marker.length);
   }
 
   bool _looksLikeJson(String body) =>

@@ -48,9 +48,13 @@ class TokenManager {
   Future<void> _prime() async {
     try {
       _cachedToken = await _store.read();
-    } on Exception catch (error, stackTrace) {
+    } catch (error, stackTrace) {
+      // A store may throw an Error (a missing platform channel surfaces as a
+      // StateError), so catching only Exception would leave the failed future
+      // memoised and every later read would rethrow forever.
       _logger.error('failed to read access token', error, stackTrace);
       _cachedToken = null;
+      _primeFuture = null;
     }
     _emit(
       _cachedToken == null
