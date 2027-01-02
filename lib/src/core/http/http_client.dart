@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:dio/dio.dart';
 
 import '../auth/auth_failure_policy.dart';
@@ -159,22 +157,13 @@ class HttpClient {
     _enforceTransportPolicy(uri);
     attempted.add(endpoint.id);
     try {
-      final response = await _dio
-          .request<dynamic>(
-            uri,
-            data: request.body,
-            queryParameters: request.query,
-            options: _mergedOptions(request.method),
-          )
-          // Dio's receive timeout measures an idle gap, not wall-clock time,
-          // so a slow-drip body would never trip it. Cap each attempt.
-          .timeout(retryPolicy.totalBudget);
+      final response = await _dio.request<dynamic>(
+        uri,
+        data: request.body,
+        queryParameters: request.query,
+        options: _mergedOptions(request.method),
+      );
       return response.data;
-    } on TimeoutException catch (error) {
-      final mapped = RequestTimeoutException(_messages.requestTimeout);
-      _logger.warning('request exceeded its attempt budget', error);
-      onFailure(endpoint.id, mapped);
-      throw mapped;
     } on DioException catch (error) {
       final mapped = _translate(error);
       await _enforceAuthPolicy(mapped);
